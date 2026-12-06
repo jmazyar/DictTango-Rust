@@ -14,19 +14,39 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install Rust target
         run: rustup target add x86_64-pc-windows-msvc
 
-      - name: Build and publish release
+      - name: Build and publish Windows installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: DictTango ${{ github.ref_name }}
-          releaseBody: Windows x64 release of DictTango.
+          releaseBody: Windows x64 release of DictTango. Includes installer packages and a portable app.
           releaseDraft: false
           prerelease: false
+          uploadPlainBinary: true
           args: --target x86_64-pc-windows-msvc
+
+      - name: Package portable ZIP
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $portableDir = "dist/DictTango"
+          $exe = "src-tauri/target/x86_64-pc-windows-msvc/release/dict-tango.exe"
+          $archive = "dist/DictTango-portable-win64.zip"
+
+          if (-not (Test-Path $exe)) {
+            throw "Build output not found: $exe"
+          }
+
+          New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+          Copy-Item $exe "$portableDir/DictTango.exe"
+          Compress-Archive -Path "$portableDir/*" -DestinationPath $archive -Force
+
+          gh release upload "$env:GITHUB_REF_NAME" $archive --clobber
