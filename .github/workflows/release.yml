@@ -50,3 +50,11 @@ jobs:
           Compress-Archive -Path "$portableDir/*" -DestinationPath $archive -Force
 
           gh release upload "$env:GITHUB_REF_NAME" $archive --clobber
+
+      - name: Upload portable build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DictTango-portable-win64
+          path: dist/DictTango-portable-win64.zip
+          if-no-files-found: error
+          retention-days: 30
