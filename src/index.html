@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>部件检索</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div class="search-box">
+          <input id="query" autocomplete="off" placeholder="输入部件或汉字" />
+          <button id="clear" title="清除" type="button">×</button>
+          <button id="backspace" title="倒退" type="button">⌫</button>
+          <button id="decompose" title="解构" type="button">↗</button>
+          <button id="search" title="查询" type="button">搜索</button>
+        </div>
+        <div class="options">
+          <label><input id="variant" type="checkbox" checked /> 包容异体</label>
+          <div class="block-menu">
+            <button id="block-toggle" type="button">Unicode 区块</button>
+            <div id="block-options" class="block-options"></div>
+          </div>
+        </div>
+      </header>
+
+      <section class="results">
+        <div id="summary" class="summary">就绪</div>
+        <div id="matches" class="matches"></div>
+      </section>
+
+      <section class="keyboard-panel">
+        <aside id="categories" class="categories"></aside>
+        <div id="keyboard" class="keyboard"></div>
+      </section>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>

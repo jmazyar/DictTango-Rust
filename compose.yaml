@@ -1,0 +1,17 @@
+services:
+  tauri:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    working_dir: /workspace
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    volumes:
+      - .:/workspace
+      - ./dictionary-files:/data/dictionaries
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-git:/usr/local/cargo/git
+    command: ["cargo", "tauri", "build"]
+
+volumes:
+  cargo-registry:
+  cargo-git:

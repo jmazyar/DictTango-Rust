@@ -1,0 +1,6 @@
+/target/
+/dist/
+/src-tauri/target/
+/node_modules/
+/dictionary-files/*
+!/dictionary-files/.gitkeep

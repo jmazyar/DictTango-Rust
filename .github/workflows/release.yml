@@ -1,0 +1,32 @@
+name: Windows x64 release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows-x64:
+    name: Build Windows x64 bundles
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Rust target
+        run: rustup target add x86_64-pc-windows-msvc
+
+      - name: Build and publish release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: DictTango ${{ github.ref_name }}
+          releaseBody: Windows x64 release of DictTango.
+          releaseDraft: false
+          prerelease: false
+          args: --target x86_64-pc-windows-msvc
