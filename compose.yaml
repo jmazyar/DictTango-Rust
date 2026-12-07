@@ -5,6 +5,10 @@ services:
       dockerfile: Dockerfile
     working_dir: /workspace
     user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment:
+      # The build user has no home directory; give the bundler a writable cache.
+      HOME: /tmp
+      XDG_CACHE_HOME: /workspace/src-tauri/target/.cache
     volumes:
       - .:/workspace
       - ./dictionary-files:/data/dictionaries

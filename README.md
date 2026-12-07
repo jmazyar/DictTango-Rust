@@ -1,6 +1,22 @@
 # DictTango
 
-DictTango is a Rust and Tauri v2 desktop application.
+DictTango is a desktop dictionary for MDict files, built with Rust and Tauri v2.
+
+## Using the dictionary
+
+1. Start DictTango and click **Choose folder…**.
+2. Select the folder that holds your MDict dictionaries. Every `.mdx` file in the folder and its sub-folders is loaded. Matching resource files (`name.mdd`, `name.1.mdd`, …) and files next to the `.mdx` (for example its `.css`) supply images, sounds, and styles.
+3. Type a word. Matching headwords appear in the list on the left; press Enter, click a word, or use the arrow keys to see its definitions from every dictionary that contains it.
+
+The chosen folder is remembered and reopened on the next start. Click ⟳ after adding or removing dictionary files.
+
+- Links between entries (`entry://`) open the linked word; use ← / → (or Alt+Left / Alt+Right) to go back and forward.
+- Sound links (`sound://`) play audio stored in the `.mdd` files.
+- Click a dictionary's title bar to collapse or expand its section.
+
+Supported: MDict format versions 1.x and 2.x with zlib, LZO, or no compression, including dictionaries with an encrypted key index. Not supported: dictionaries that require a registration code, and the MDict 3.0 format.
+
+The **Character Components** tab contains the built-in Chinese character component search: pick components from the on-screen keyboard, or type them, to find characters that contain them.
 
 ## Build with Docker Compose
 
@@ -26,7 +42,13 @@ git push origin v2.0.0
 The GitHub release includes Windows installer packages and `DictTango-portable-win64.zip`. Use an installer for a standard installation, or extract the ZIP and run `DictTango.exe` without installing DictTango. The computer must have the Microsoft Edge WebView2 Runtime, which is already present on most current Windows systems.
 The portable ZIP is also available as a downloadable artifact on the workflow run for 30 days.
 
-Put external dictionary files in `dictionary-files/` on the host. The Compose service mounts that directory at `/data/dictionaries`, and its contents persist when the container is removed. The current app still uses its bundled dataset and does not import files from this directory yet.
+`dictionary-files/` is a convenient, git-ignored place to keep your own `.mdx`/`.mdd` files; select it (or any other folder) with **Choose folder…** in the app. The Compose service also mounts it at `/data/dictionaries` in the build container.
+
+To run the unit tests in the build container:
+
+```bash
+LOCAL_UID="$(id -u)" LOCAL_GID="$(id -g)" docker compose run --build --rm tauri cargo test --manifest-path src-tauri/Cargo.toml
+```
 
 To open a shell in the build container:
 

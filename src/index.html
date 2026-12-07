@@ -1,40 +1,74 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>部件检索</title>
+    <title>DictTango</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <main class="app">
-      <header class="topbar">
-        <div class="search-box">
-          <input id="query" autocomplete="off" placeholder="输入部件或汉字" />
-          <button id="clear" title="清除" type="button">×</button>
-          <button id="backspace" title="倒退" type="button">⌫</button>
-          <button id="decompose" title="解构" type="button">↗</button>
-          <button id="search" title="查询" type="button">搜索</button>
-        </div>
-        <div class="options">
-          <label><input id="variant" type="checkbox" checked /> 包容异体</label>
-          <div class="block-menu">
-            <button id="block-toggle" type="button">Unicode 区块</button>
-            <div id="block-options" class="block-options"></div>
-          </div>
-        </div>
-      </header>
+      <nav class="tabs">
+        <button class="tab active" data-tab="dictionary" type="button">Dictionary</button>
+        <button class="tab" data-tab="components" type="button">Character Components</button>
+      </nav>
 
-      <section class="results">
-        <div id="summary" class="summary">就绪</div>
-        <div id="matches" class="matches"></div>
+      <section id="tab-dictionary" class="tab-panel dictionary active">
+        <header class="topbar">
+          <div class="history">
+            <button id="dict-back" title="Back (Alt+Left)" type="button" disabled>←</button>
+            <button id="dict-forward" title="Forward (Alt+Right)" type="button" disabled>→</button>
+          </div>
+          <div class="search-box">
+            <input id="dict-query" autocomplete="off" spellcheck="false" placeholder="Look up a word" />
+            <button id="dict-clear" title="Clear" type="button">×</button>
+            <button id="dict-search" class="primary" title="Look up" type="button">Look up</button>
+          </div>
+          <div class="library">
+            <button id="choose-folder" type="button">Choose folder…</button>
+            <button id="reload-folder" title="Reload dictionaries" type="button" disabled>⟳</button>
+          </div>
+        </header>
+        <div class="status-bar">
+          <span id="folder-label" class="folder-label">No dictionary folder selected</span>
+          <span id="dict-status" class="dict-status"></span>
+        </div>
+        <div class="dict-body">
+          <aside id="word-list" class="word-list" tabindex="-1"></aside>
+          <article id="definitions" class="definitions"></article>
+        </div>
       </section>
 
-      <section class="keyboard-panel">
-        <aside id="categories" class="categories"></aside>
-        <div id="keyboard" class="keyboard"></div>
+      <section id="tab-components" class="tab-panel components">
+        <header class="topbar">
+          <div class="search-box">
+            <input id="query" autocomplete="off" placeholder="Enter components or a character" />
+            <button id="clear" title="Clear" type="button">×</button>
+            <button id="backspace" title="Delete last component" type="button">⌫</button>
+            <button id="decompose" title="Decompose into basic components" type="button">↗</button>
+            <button id="search" class="primary" title="Search" type="button">Search</button>
+          </div>
+          <div class="options">
+            <label><input id="variant" type="checkbox" checked /> Include variants</label>
+            <div class="block-menu">
+              <button id="block-toggle" type="button">Unicode blocks</button>
+              <div id="block-options" class="block-options"></div>
+            </div>
+          </div>
+        </header>
+
+        <section class="results">
+          <div id="summary" class="summary">Ready</div>
+          <div id="matches" class="matches"></div>
+        </section>
+
+        <section class="keyboard-panel">
+          <aside id="categories" class="categories"></aside>
+          <div id="keyboard" class="keyboard"></div>
+        </section>
       </section>
     </main>
     <script src="/app.js"></script>
+    <script src="/dictionary.js"></script>
   </body>
 </html>

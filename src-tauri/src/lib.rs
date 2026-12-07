@@ -1,6 +1,13 @@
+mod library;
+mod mdict;
+
+use library::{Definition, Library, LibraryInfo};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock, RwLock};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 const DT_JSON: &str = include_str!("../resources/dt.json");
 const VT_JSON: &str = include_str!("../resources/vt.json");
@@ -278,13 +285,175 @@ fn decompose(word: String) -> String {
     dataset.minimum_components(&word)
 }
 
+// ---------------------------------------------------------------------------
+// MDict dictionary library
+// ---------------------------------------------------------------------------
+
+static LIBRARY: RwLock<Option<Arc<Library>>> = RwLock::new(None);
+
+fn library() -> Option<Arc<Library>> {
+    LIBRARY.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Settings {
+    folder: Option<String>,
+}
+
+fn settings_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|dir| dir.join("settings.json"))
+}
+
+fn load_settings(app: &AppHandle) -> Settings {
+    settings_path(app)
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save_settings(app: &AppHandle, settings: &Settings) {
+    let Some(path) = settings_path(app) else { return };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Ok(text) = serde_json::to_string_pretty(settings) {
+        let _ = std::fs::write(path, text);
+    }
+}
+
+/// The dictionary folder chosen in a previous session, if any.
+#[tauri::command]
+fn saved_folder(app: AppHandle) -> Option<String> {
+    load_settings(&app).folder
+}
+
+/// Shows a folder picker and returns the chosen path.
+#[tauri::command]
+async fn choose_folder(app: AppHandle) -> Option<String> {
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Select the folder that contains your MDict (.mdx) files");
+    if let Some(folder) = load_settings(&app).folder {
+        dialog = dialog.set_directory(folder);
+    }
+    dialog
+        .blocking_pick_folder()
+        .and_then(|path| path.into_path().ok())
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+/// Loads every dictionary in `path` and remembers the folder for next time.
+#[tauri::command]
+async fn open_folder(app: AppHandle, path: String) -> Result<LibraryInfo, String> {
+    let folder = PathBuf::from(&path);
+    let loaded = tauri::async_runtime::spawn_blocking(move || Library::load(&folder))
+        .await
+        .map_err(|e| e.to_string())??;
+    let info = loaded.info();
+    *LIBRARY.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(loaded));
+    save_settings(&app, &Settings { folder: Some(path) });
+    Ok(info)
+}
+
+#[tauri::command]
+async fn suggest_words(prefix: String, limit: Option<usize>) -> Vec<String> {
+    library()
+        .map(|lib| lib.suggest(&prefix, limit.unwrap_or(200).min(1000)))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn lookup_word(word: String) -> Vec<Definition> {
+    library().map(|lib| lib.lookup(&word)).unwrap_or_default()
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = |b: u8| (b as char).to_digit(16);
+            if let (Some(high), Some(low)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push((high * 16 + low) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn mime_type(path: &str) -> &'static str {
+    let extension = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    match extension.as_str() {
+        "css" => "text/css; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "html" | "htm" => "text/html; charset=utf-8",
+        "txt" => "text/plain; charset=utf-8",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "webp" => "image/webp",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "oga" | "spx" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Serves `mdict://localhost/<dictionary id>/<resource path>`: files next to
+/// the `.mdx` file first, then resources stored in its `.mdd` files.
+fn serve_resource(uri_path: &str) -> tauri::http::Response<Vec<u8>> {
+    let decoded = percent_decode(uri_path.trim_start_matches('/'));
+    let found = decoded.split_once('/').and_then(|(id, path)| {
+        let id = id.parse::<usize>().ok()?;
+        let bytes = library()?.resource(id, path)?;
+        Some((bytes, mime_type(path)))
+    });
+    let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+    match found {
+        Some((bytes, mime)) => builder
+            .status(200)
+            .header("Content-Type", mime)
+            .header("Cache-Control", "max-age=3600")
+            .body(bytes),
+        None => builder.status(404).body(Vec::new()),
+    }
+    .unwrap_or_default()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .register_asynchronous_uri_scheme_protocol("mdict", |_ctx, request, responder| {
+            let path = request.uri().path().to_string();
+            std::thread::spawn(move || responder.respond(serve_resource(&path)));
+        })
         .invoke_handler(tauri::generate_handler!(
             search_components,
             get_keyboard,
-            decompose
+            decompose,
+            saved_folder,
+            choose_folder,
+            open_folder,
+            suggest_words,
+            lookup_word
         ))
         .run(tauri::generate_context!())
         .expect("error while running DictTango");

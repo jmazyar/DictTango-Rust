@@ -10,14 +10,15 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "部件检索",
+        "title": "DictTango",
         "width": 1180,
         "height": 760,
         "resizable": true
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' asset: http://asset.localhost"
+      "csp": "default-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline' mdict: http://mdict.localhost; img-src 'self' data: asset: http://asset.localhost mdict: http://mdict.localhost; media-src 'self' mdict: http://mdict.localhost; font-src 'self' data: mdict: http://mdict.localhost",
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {

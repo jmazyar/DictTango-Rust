@@ -14,7 +14,7 @@ async function search() {
   const query = queryInput.value.trim();
   if (!query) {
     matchesElement.replaceChildren();
-    summaryElement.textContent = "就绪";
+    summaryElement.textContent = "Ready";
     return;
   }
   const response = await invoke("search_components", {
@@ -34,9 +34,7 @@ function renderMatches(matches, query, elapsedMs) {
     button.className = "match";
     button.dataset.block = result.block;
     button.textContent = result.word;
-    button.title = result.minimum_components
-      ? `部件：${result.minimum_components}`
-      : "部件：" + result.components;
+    button.title = `Components: ${result.minimum_components || result.components}`;
     button.addEventListener("click", () => {
       queryInput.value = result.word;
       search();
@@ -44,7 +42,8 @@ function renderMatches(matches, query, elapsedMs) {
     matchesElement.appendChild(button);
   }
   summaryElement.textContent =
-    `「${query}」${matches.length >= 99 ? "超过 " : "总计 "}${matches.length} 字 (${elapsedMs / 1000} 秒)`;
+    `“${query}”: ${matches.length >= 99 ? "more than " : ""}${matches.length} ` +
+    `character${matches.length === 1 ? "" : "s"} (${elapsedMs / 1000} s)`;
 }
 
 function appendComponent(component) {
@@ -110,9 +109,9 @@ function renderKeyboard(groups) {
 
 function setupBlocks() {
   const labels = {
-    BMP:"基本", ExA:"A区", ExB:"B区", ExC:"C区", ExD:"D区",
-    ExE:"E区", ExF:"F区", ExG:"G区", ExH:"H区",
-    CMP:"相容", SUP:"补充", OTH:"其他"
+    BMP:"Basic", ExA:"Ext. A", ExB:"Ext. B", ExC:"Ext. C", ExD:"Ext. D",
+    ExE:"Ext. E", ExF:"Ext. F", ExG:"Ext. G", ExH:"Ext. H",
+    CMP:"Compatibility", SUP:"Private use", OTH:"Other"
   };
   const container = document.getElementById("block-options");
   for (const block of blockNames) {
@@ -156,6 +155,15 @@ queryInput.addEventListener("keydown", event => {
     search();
   }
 });
+
+document.querySelectorAll(".tab").forEach(tab =>
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === tab));
+    document.querySelectorAll(".tab-panel").forEach(panel =>
+      panel.classList.toggle("active", panel.id === `tab-${tab.dataset.tab}`)
+    );
+  })
+);
 
 setupBlocks();
 loadKeyboard();
