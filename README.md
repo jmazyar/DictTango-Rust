@@ -11,7 +11,7 @@ DictTango is a desktop dictionary for MDict files, built with Rust and Tauri v2.
 The chosen folder is remembered and reopened on the next start. Click ⟳ after adding or removing dictionary files.
 
 - Links between entries (`entry://`) open the linked word; use ← / → (or Alt+Left / Alt+Right) to go back and forward.
-- Sound links (`sound://`) play audio stored in the `.mdd` files.
+- Sound links (`sound://`) and audio players in entries play audio stored in the `.mdd` files (MP3, WAV, OGG, M4A). Speex pronunciations (`.spx`), common in older dictionaries, are converted to WAV on the fly, because web views cannot play Speex.
 - Click a dictionary's title bar to collapse or expand its section.
 
 Supported: MDict format versions 1.x and 2.x with zlib, LZO, or no compression, including dictionaries with an encrypted key index. Not supported: dictionaries that require a registration code, and the MDict 3.0 format.

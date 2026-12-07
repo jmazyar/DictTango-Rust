@@ -564,6 +564,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "lzokay-native",
+ "oxideav-speex",
  "ripemd",
  "serde",
  "serde_json",
@@ -2199,6 +2200,26 @@ name = "option-ext"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
+
+[[package]]
+name = "oxideav-core"
+version = "0.1.43"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce90bfbe978dfc46d0c98d137b7c4566ac8eaae8c9209585eb53a8aedb0ef53c"
+dependencies = [
+ "bytemuck",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "oxideav-speex"
+version = "0.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60a4a2dc6165fa4ada2e46a8d0f2328f6643651ad67107ca60c4eb92a6c3ca66"
+dependencies = [
+ "oxideav-core",
+]
 
 [[package]]
 name = "pango"

@@ -275,6 +275,50 @@
     resize();
     new ResizeObserver(resize).observe(doc.body);
     doc.addEventListener("click", event => onFrameClick(event, doc, result));
+    loadEmbeddedMedia(doc);
+  }
+
+  // Audio is fetched and played from memory: on Linux the media engine
+  // cannot stream from the app's custom mdict:// scheme directly.
+  const blobUrls = new Map();
+
+  async function audioBlobUrl(url) {
+    if (!blobUrls.has(url)) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      blobUrls.set(url, URL.createObjectURL(await response.blob()));
+      if (blobUrls.size > 50) {
+        const [oldest, blob] = blobUrls.entries().next().value;
+        URL.revokeObjectURL(blob);
+        blobUrls.delete(oldest);
+      }
+    }
+    return blobUrls.get(url);
+  }
+
+  async function playSound(url) {
+    try {
+      audio.pause();
+      audio.src = await audioBlobUrl(url);
+      await audio.play();
+    } catch {
+      setStatus("This sound could not be played (missing file or unsupported format).");
+    }
+  }
+
+  // <audio>/<video> elements inside entries get the same treatment.
+  function loadEmbeddedMedia(doc) {
+    for (const element of doc.querySelectorAll("audio[src], video[src], source[src]")) {
+      const url = element.src;
+      if (!url.startsWith(resourceBase)) continue;
+      audioBlobUrl(url)
+        .then(blob => {
+          element.src = blob;
+          const media = element.closest("audio, video");
+          if (media && element !== media) media.load();
+        })
+        .catch(() => {});
+    }
   }
 
   function resourceUrl(dictId, path) {
@@ -310,8 +354,7 @@
         lookup(safeDecode(target.split("#")[0]));
       }
     } else if (lower.startsWith("sound://")) {
-      audio.src = resourceUrl(result.dict_id, safeDecode(href.slice(8)));
-      audio.play().catch(() => setStatus("This audio format cannot be played."));
+      playSound(resourceUrl(result.dict_id, safeDecode(href.slice(8))));
     } else if (href.startsWith("#")) {
       scrollToAnchor(doc, href.slice(1));
     }

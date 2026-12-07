@@ -17,7 +17,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline' mdict: http://mdict.localhost; img-src 'self' data: asset: http://asset.localhost mdict: http://mdict.localhost; media-src 'self' mdict: http://mdict.localhost; font-src 'self' data: mdict: http://mdict.localhost",
+      "csp": "default-src 'self'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost mdict: http://mdict.localhost; style-src 'self' 'unsafe-inline' mdict: http://mdict.localhost; img-src 'self' data: asset: http://asset.localhost mdict: http://mdict.localhost; media-src 'self' blob: mdict: http://mdict.localhost; font-src 'self' data: mdict: http://mdict.localhost",
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },

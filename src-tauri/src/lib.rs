@@ -1,3 +1,4 @@
+mod audio;
 mod library;
 mod mdict;
 
@@ -406,7 +407,7 @@ fn mime_type(path: &str) -> &'static str {
         "ico" => "image/x-icon",
         "mp3" => "audio/mpeg",
         "wav" => "audio/wav",
-        "ogg" | "oga" | "spx" => "audio/ogg",
+        "ogg" | "oga" => "audio/ogg",
         "m4a" => "audio/mp4",
         "ttf" => "font/ttf",
         "otf" => "font/otf",
@@ -423,6 +424,16 @@ fn serve_resource(uri_path: &str) -> tauri::http::Response<Vec<u8>> {
     let found = decoded.split_once('/').and_then(|(id, path)| {
         let id = id.parse::<usize>().ok()?;
         let bytes = library()?.resource(id, path)?;
+        if audio::is_speex(path) {
+            // Web views cannot play Speex, so convert it to WAV.
+            return match audio::speex_to_wav(&bytes) {
+                Ok(wav) => Some((wav, "audio/wav")),
+                Err(e) => {
+                    eprintln!("{path}: {e}");
+                    None
+                }
+            };
+        }
         Some((bytes, mime_type(path)))
     });
     let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
