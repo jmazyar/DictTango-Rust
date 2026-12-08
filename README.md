@@ -58,6 +58,10 @@ git push origin --delete tag v2.0.0
 The release workflow builds Windows installer packages and `MDict-Rust-portable-win64.zip`. Use an installer for a standard installation, or extract the ZIP and run `MDict-Rust.exe` directly. The computer must have the Microsoft Edge WebView2 Runtime, which is already present on most current Windows systems.
 The portable ZIP is also available as a downloadable artifact on the workflow run for 30 days.
 
+Run the app from a folder you can write to. It creates `mdict-data` beside the executable and stores the selected dictionary folder and dictionary order in `mdict-data/settings.json`. On Windows and Linux, the embedded browser stores its cache under `mdict-data/webview`. On macOS, the embedded browser uses an in-memory profile.
+
+If you have an `M Dict` folder next to the executable, the app opens it the first time you run it. Dictionary files are read in place.
+
 `dictionary-files/` is a convenient, git-ignored place to keep your own `.mdx`/`.mdd` files; select it (or any other folder) with **Choose folder…** in the app. The Compose service also mounts it at `/data/dictionaries` in the build container.
 
 To run the unit tests in the build container:

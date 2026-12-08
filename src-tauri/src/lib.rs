@@ -6,8 +6,8 @@ use library::{Definition, Library, LibraryInfo};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock, RwLock};
-use tauri::{AppHandle, Manager};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 const DT_JSON: &str = include_str!("../resources/dt.json");
@@ -299,65 +299,143 @@ fn library() -> Option<Arc<Library>> {
 #[derive(Default, Serialize, Deserialize)]
 struct Settings {
     folder: Option<String>,
+    #[serde(default)]
+    dictionary_orders: HashMap<String, Vec<String>>,
 }
 
-fn settings_path(app: &AppHandle) -> Option<PathBuf> {
-    app.path()
-        .app_config_dir()
-        .ok()
-        .map(|dir| dir.join("settings.json"))
+struct PortableStorage {
+    directory: PathBuf,
+    settings: Mutex<Settings>,
 }
 
-fn load_settings(app: &AppHandle) -> Settings {
-    settings_path(app)
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
-}
-
-fn save_settings(app: &AppHandle, settings: &Settings) {
-    let Some(path) = settings_path(app) else { return };
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+impl PortableStorage {
+    fn open() -> std::io::Result<Self> {
+        let exe = std::env::current_exe()?;
+        // AppImage runs the binary from a read-only mount. Use the launcher's path.
+        #[cfg(target_os = "linux")]
+        let exe = std::env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or(exe);
+        let directory = exe.with_file_name("mdict-data");
+        std::fs::create_dir_all(&directory).map_err(|error| {
+            std::io::Error::new(error.kind(), format!("Could not create {}: {error}", directory.display()))
+        })?;
+        let mut settings: Settings = match std::fs::read_to_string(directory.join("settings.json")) {
+            Ok(text) => serde_json::from_str(&text)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Settings::default(),
+            Err(error) => return Err(error),
+        };
+        let adjacent_library = exe.with_file_name("M Dict");
+        if settings.folder.is_none() && adjacent_library.is_dir() {
+            settings.folder = Some(adjacent_library.to_string_lossy().into_owned());
+        }
+        Ok(Self {
+            directory,
+            settings: Mutex::new(settings),
+        })
     }
-    if let Ok(text) = serde_json::to_string_pretty(settings) {
-        let _ = std::fs::write(path, text);
+
+    fn save(&self, settings: &Settings) -> Result<(), String> {
+        let text = serde_json::to_vec_pretty(settings).map_err(|error| error.to_string())?;
+        let temp = self.directory.join(format!("settings-{}.tmp", std::process::id()));
+        std::fs::write(&temp, text)
+            .and_then(|()| std::fs::rename(&temp, self.directory.join("settings.json")))
+            .map_err(|error| {
+                let _ = std::fs::remove_file(temp);
+                format!("Could not save settings in {}: {error}", self.directory.display())
+            })
     }
 }
 
 /// The dictionary folder chosen in a previous session, if any.
 #[tauri::command]
-fn saved_folder(app: AppHandle) -> Option<String> {
-    load_settings(&app).folder
+fn saved_folder(storage: State<'_, PortableStorage>) -> Option<String> {
+    storage
+        .settings
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .folder
+        .clone()
 }
 
 /// Shows a folder picker and returns the chosen path.
 #[tauri::command]
-async fn choose_folder(app: AppHandle) -> Option<String> {
+async fn choose_folder(
+    app: AppHandle,
+    storage: State<'_, PortableStorage>,
+) -> Result<Option<String>, String> {
     let mut dialog = app
         .dialog()
         .file()
         .set_title("Select the folder that contains your MDict (.mdx) files");
-    if let Some(folder) = load_settings(&app).folder {
+    if let Some(folder) = saved_folder(storage) {
         dialog = dialog.set_directory(folder);
     }
-    dialog
+    Ok(dialog
         .blocking_pick_folder()
         .and_then(|path| path.into_path().ok())
-        .map(|path| path.to_string_lossy().into_owned())
+        .map(|path| path.to_string_lossy().into_owned()))
+}
+
+#[derive(Serialize)]
+struct OpenFolderResponse {
+    #[serde(flatten)]
+    library: LibraryInfo,
+    dictionary_order: Vec<String>,
 }
 
 /// Loads every dictionary in `path` and remembers the folder for next time.
 #[tauri::command]
-async fn open_folder(app: AppHandle, path: String) -> Result<LibraryInfo, String> {
+async fn open_folder(
+    storage: State<'_, PortableStorage>,
+    path: String,
+) -> Result<OpenFolderResponse, String> {
     let folder = PathBuf::from(&path);
     let loaded = tauri::async_runtime::spawn_blocking(move || Library::load(&folder))
         .await
         .map_err(|e| e.to_string())??;
-    let info = loaded.info();
+    let response = {
+        let mut settings = storage.settings.lock().unwrap_or_else(|e| e.into_inner());
+        let dictionary_order = settings
+            .dictionary_orders
+            .get(&path)
+            .cloned()
+            .unwrap_or_default();
+        let previous_folder = settings.folder.replace(path);
+        if let Err(error) = storage.save(&settings) {
+            settings.folder = previous_folder;
+            return Err(error);
+        }
+        OpenFolderResponse {
+            library: loaded.info(),
+            dictionary_order,
+        }
+    };
     *LIBRARY.write().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(loaded));
-    save_settings(&app, &Settings { folder: Some(path) });
-    Ok(info)
+    Ok(response)
+}
+
+#[tauri::command]
+fn save_dictionary_order(
+    storage: State<'_, PortableStorage>,
+    folder: String,
+    files: Vec<String>,
+) -> Result<(), String> {
+    let mut settings = storage.settings.lock().unwrap_or_else(|e| e.into_inner());
+    let previous_order = settings.dictionary_orders.insert(folder.clone(), files);
+    if let Err(error) = storage.save(&settings) {
+        match previous_order {
+            Some(order) => {
+                settings.dictionary_orders.insert(folder, order);
+            }
+            None => {
+                settings.dictionary_orders.remove(&folder);
+            }
+        }
+        return Err(error);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -547,6 +625,14 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            let storage = PortableStorage::open()?;
+            let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?;
+            #[cfg(not(target_os = "macos"))]
+            let window = window.data_directory(storage.directory.join("webview"));
+            #[cfg(target_os = "macos")]
+            let window = window.incognito(true);
+            app.manage(storage);
+            window.build()?;
             if let Err(error) = create_tray(app.handle()) {
                 eprintln!("Could not create the system tray icon: {error}");
             }
@@ -568,6 +654,7 @@ pub fn run() {
             saved_folder,
             choose_folder,
             open_folder,
+            save_dictionary_order,
             suggest_words,
             lookup_word,
             set_window_on_top,

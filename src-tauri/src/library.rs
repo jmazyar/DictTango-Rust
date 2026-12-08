@@ -300,11 +300,9 @@ impl Library {
     }
 
     /// Headwords starting with `prefix`, merged across all dictionaries.
+    /// An empty prefix browses from the beginning of the index.
     pub fn suggest(&self, prefix: &str, limit: usize) -> Vec<String> {
         let prefix = normalize_word(prefix);
-        if prefix.is_empty() {
-            return Vec::new();
-        }
         let mut merged: BTreeMap<&str, &str> = BTreeMap::new();
         for dictionary in &self.dictionaries {
             let start = dictionary
@@ -315,7 +313,7 @@ impl Library {
                 if !key.starts_with(&prefix) || taken >= limit {
                     break;
                 }
-                if !merged.contains_key(key.as_str()) {
+                if !key.is_empty() && !merged.contains_key(key.as_str()) {
                     merged.insert(key.as_str(), &dictionary.mdx.keys[*i as usize].text);
                     taken += 1;
                 }
@@ -424,6 +422,7 @@ mod tests {
 
         assert_eq!(library.suggest("ap", 10), vec!["Apple", "apples"]);
         assert_eq!(library.suggest("B", 10), vec!["Banana"]);
+        assert_eq!(library.suggest("", 3), vec!["Apple", "apples", "Banana"]);
 
         assert_eq!(library.resource(0, "img/a.png").as_deref(), Some(&b"PNG"[..]));
         assert_eq!(library.resource(0, "/IMG/A.PNG").as_deref(), Some(&b"PNG"[..]));

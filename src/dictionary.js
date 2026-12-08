@@ -85,6 +85,7 @@
   async function openFolder(folder) {
     ++lookupRequest;
     library = null;
+    updateSuggestions();
     chooseButton.disabled = reloadButton.disabled = aboutButton.disabled = orderButton.disabled = true;
     folderLabel.textContent = folder;
     folderLabel.title = folder;
@@ -93,12 +94,7 @@
     try {
       library = await call("open_folder", { path: folder });
       currentFolder = folder;
-      try {
-        const files = JSON.parse(localStorage.getItem(dictionaryOrderKey()));
-        if (Array.isArray(files)) applyDictionaryOrder(files);
-      } catch {
-        // A missing or unreadable preference leaves the folder order intact.
-      }
+      applyDictionaryOrder(library.dictionary_order);
       const count = library.dictionaries.length;
       aboutButton.disabled = !count;
       orderButton.disabled = count < 2;
@@ -150,10 +146,6 @@
     renderPages("About dictionaries", pages, "about");
   }
 
-  function dictionaryOrderKey() {
-    return `dictionary-order:${currentFolder}`;
-  }
-
   function applyDictionaryOrder(files) {
     const ranks = new Map(files.map((file, index) => [file, index]));
     const rank = dictionary => ranks.get(dictionary.file) ?? files.length;
@@ -180,12 +172,18 @@
   async function updateSuggestions() {
     const prefix = input.value.trim();
     const request = ++suggestRequest;
-    if (!library || !prefix) {
+    if (!library) {
       renderSuggestions([]);
       return;
     }
     const words = await call("suggest_words", { prefix, limit: SUGGESTION_LIMIT });
-    if (request === suggestRequest) renderSuggestions(words);
+    if (request === suggestRequest && prefix === input.value.trim()) renderSuggestions(words);
+  }
+
+  function clearSearch() {
+    clearTimeout(suggestTimer);
+    input.value = "";
+    updateSuggestions();
   }
 
   function renderSuggestions(words) {
@@ -247,15 +245,19 @@
     let results = await call("lookup_word", { word });
     if (request !== lookupRequest) return;
 
-    // Nothing for the exact word: fall back to the first suggestion.
-    if (!results.length && suggestions.length && suggestions[0] !== word) {
-      const fallback = suggestions[0];
-      const fallbackResults = await call("lookup_word", { word: fallback });
+    // Resolve the fallback against the requested word, even if the index
+    // still shows results for an empty or earlier search.
+    if (!results.length) {
+      const [fallback] = await call("suggest_words", { prefix: word, limit: 1 });
       if (request !== lookupRequest) return;
-      if (fallbackResults.length) {
-        select(0);
-        renderDefinitions(fallback, fallbackResults);
-        return;
+      if (fallback && fallback !== word) {
+        results = await call("lookup_word", { word: fallback });
+        if (request !== lookupRequest) return;
+        if (results.length) {
+          if (suggestions[0] === fallback) select(0);
+          renderDefinitions(fallback, results);
+          return;
+        }
       }
     }
     renderDefinitions(word, results);
@@ -515,7 +517,6 @@
   input.addEventListener("keydown", event => {
     if (event.key === "Enter") {
       event.preventDefault();
-      clearTimeout(suggestTimer);
       lookup(input.value);
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -524,8 +525,7 @@
       event.preventDefault();
       moveSelection(-1);
     } else if (event.key === "Escape") {
-      input.value = "";
-      renderSuggestions([]);
+      clearSearch();
     }
   });
   document.addEventListener("keydown", event => {
@@ -535,8 +535,7 @@
   });
   document.getElementById("dict-search").addEventListener("click", () => lookup(input.value));
   document.getElementById("dict-clear").addEventListener("click", () => {
-    input.value = "";
-    renderSuggestions([]);
+    clearSearch();
     input.focus();
   });
   backButton.addEventListener("click", () => goHistory(-1));
@@ -562,15 +561,18 @@
     orderList.value = selected;
     updateOrderButtons();
   });
-  orderDialog.addEventListener("close", () => {
+  orderDialog.addEventListener("close", async () => {
     if (orderDialog.returnValue !== "save") return;
+    const folder = currentFolder;
     const files = Array.from(orderList.options, option => option.value);
-    applyDictionaryOrder(files);
     try {
-      localStorage.setItem(dictionaryOrderKey(), JSON.stringify(files));
-    } catch {
-      setStatus("The dictionary order could only be saved for this session.");
+      await call("save_dictionary_order", { folder, files });
+    } catch (error) {
+      setStatus(String(error));
+      return;
     }
+    if (!library || currentFolder !== folder) return;
+    applyDictionaryOrder(files);
     if (currentPage) {
       const { title, results, query } = currentPage;
       renderPages(title, results, query);
