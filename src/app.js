@@ -167,3 +167,31 @@ document.querySelectorAll(".tab").forEach(tab =>
 
 setupBlocks();
 loadKeyboard();
+
+(() => {
+  const onTop = document.getElementById("window-on-top");
+  const toTray = document.getElementById("window-to-tray");
+  const errorMessage = document.getElementById("window-error");
+
+  async function runWindowAction(button, action) {
+    errorMessage.hidden = true;
+    button.disabled = true;
+    try {
+      await action();
+    } catch (error) {
+      errorMessage.textContent = String(error);
+      errorMessage.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  onTop.addEventListener("click", () => runWindowAction(onTop, async () => {
+    const enabled = onTop.getAttribute("aria-pressed") !== "true";
+    await window.__TAURI__.core.invoke("set_window_on_top", { enabled });
+    onTop.setAttribute("aria-pressed", String(enabled));
+  }));
+  toTray.addEventListener("click", () => runWindowAction(toTray, () => {
+    return window.__TAURI__.core.invoke("hide_to_tray");
+  }));
+})();

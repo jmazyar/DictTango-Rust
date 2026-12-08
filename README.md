@@ -1,10 +1,12 @@
-# DictTango
+# MDict Rust
 
-DictTango is a desktop dictionary for MDict files, built with Rust and Tauri v2.
+MDict Rust is a desktop dictionary for MDict files, built with Rust and Tauri v2.
+
+![MDict Rust on Windows with a library of MDict dictionaries loaded](docs/mdict-rust-screenshot.png)
 
 ## Using the dictionary
 
-1. Start DictTango and click **Choose folder…**.
+1. Start MDict Rust and click **Choose folder…**.
 2. Select the folder that holds your MDict dictionaries. Every `.mdx` file in the folder and its sub-folders is loaded. Matching resource files (`name.mdd`, `name.1.mdd`, …) and files next to the `.mdx` (for example its `.css`) supply images, sounds, and styles.
 3. Type a word. Matching headwords appear in the list on the left; press Enter, click a word, or use the arrow keys to see its definitions from every dictionary that contains it.
 
@@ -13,6 +15,10 @@ The chosen folder is remembered and reopened on the next start. Click ⟳ after 
 - Links between entries (`entry://`) open the linked word; use ← / → (or Alt+Left / Alt+Right) to go back and forward.
 - Sound links (`sound://`) and audio players in entries play audio stored in the `.mdd` files (MP3, WAV, OGG, M4A). Speex pronunciations (`.spx`), common in older dictionaries, are converted to WAV on the fly, because web views cannot play Speex.
 - Click a dictionary's title bar to collapse or expand its section.
+- Select a dictionary in the right-hand **Dictionaries** list to jump to its definition for the current word.
+- Select a word in a definition, right-click, and choose **Look up selection**.
+- Use **Always on top** to keep the window above other windows. **Hide to tray** hides the window. Choose **Show MDict Rust** in the tray menu to bring it back, or **Quit** to exit.
+- Entries can use inline scripts and styles, plus local dictionary resources, for controls such as expandable sections.
 
 Supported: MDict format versions 1.x and 2.x with zlib, LZO, or no compression, including dictionaries with an encrypted key index. Not supported: dictionaries that require a registration code, and the MDict 3.0 format.
 
@@ -39,7 +45,7 @@ git tag v2.0.0
 git push origin v2.0.0
 ```
 
-The GitHub release includes Windows installer packages and `DictTango-portable-win64.zip`. Use an installer for a standard installation, or extract the ZIP and run `DictTango.exe` without installing DictTango. The computer must have the Microsoft Edge WebView2 Runtime, which is already present on most current Windows systems.
+The release workflow builds Windows installer packages and `MDict-Rust-portable-win64.zip`. Use an installer for a standard installation, or extract the ZIP and run `MDict-Rust.exe` directly. The computer must have the Microsoft Edge WebView2 Runtime, which is already present on most current Windows systems.
 The portable ZIP is also available as a downloadable artifact on the workflow run for 30 days.
 
 `dictionary-files/` is a convenient, git-ignored place to keep your own `.mdx`/`.mdd` files; select it (or any other folder) with **Choose folder…** in the app. The Compose service also mounts it at `/data/dictionaries` in the build container.

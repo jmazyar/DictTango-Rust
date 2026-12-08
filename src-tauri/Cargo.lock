@@ -558,22 +558,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dict-tango"
-version = "2.0.0"
-dependencies = [
- "encoding_rs",
- "flate2",
- "lzokay-native",
- "oxideav-speex",
- "ripemd",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
-]
-
-[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1825,6 +1809,23 @@ dependencies = [
  "log",
  "tendril",
  "web_atoms",
+]
+
+[[package]]
+name = "mdict-rust"
+version = "2.0.0"
+dependencies = [
+ "encoding_rs",
+ "flate2",
+ "lzokay-native",
+ "oxideav-speex",
+ "regex",
+ "ripemd",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
 ]
 
 [[package]]

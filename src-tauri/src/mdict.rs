@@ -647,7 +647,7 @@ mod tests {
         let borrowed: Vec<(&str, &[u8])> =
             entries.iter().map(|(w, r)| (w.as_str(), r.as_slice())).collect();
         let dir = std::env::temp_dir().join(format!(
-            "dicttango-test-{}-{}",
+            "mdict-rust-test-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

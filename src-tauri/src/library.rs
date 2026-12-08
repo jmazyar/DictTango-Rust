@@ -30,6 +30,7 @@ pub struct LibraryInfo {
 pub struct Definition {
     pub dict_id: usize,
     pub title: String,
+    #[serde(skip_serializing)]
     pub html: String,
 }
 
@@ -332,15 +333,18 @@ impl Library {
         self.dictionaries
             .iter()
             .enumerate()
-            .filter_map(|(id, dictionary)| {
-                let entries = dictionary.definitions(word, 0, &mut HashSet::new());
-                (!entries.is_empty()).then(|| Definition {
-                    dict_id: id,
-                    title: dictionary.title.clone(),
-                    html: entries.join("<hr class=\"dt-entry-separator\">"),
-                })
-            })
+            .filter_map(|(id, _)| self.definition(id, word))
             .collect()
+    }
+
+    pub fn definition(&self, id: usize, word: &str) -> Option<Definition> {
+        let dictionary = self.dictionaries.get(id)?;
+        let entries = dictionary.definitions(word, 0, &mut HashSet::new());
+        (!entries.is_empty()).then(|| Definition {
+            dict_id: id,
+            title: dictionary.title.clone(),
+            html: entries.join("<hr class=\"dt-entry-separator\">"),
+        })
     }
 
     pub fn resource(&self, dict_id: usize, path: &str) -> Option<Vec<u8>> {
@@ -355,13 +359,13 @@ mod tests {
 
     #[test]
     fn looks_up_words_and_resources() {
-        let dir = std::env::temp_dir().join(format!("dicttango-lib-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("mdict-rust-lib-{}", std::process::id()));
         let sub = dir.join("nested");
         std::fs::create_dir_all(&sub).unwrap();
 
         let mdx = Options { v2: true, utf16: false, encrypt_index: true, compression: 2, title: "Fruits" };
         let entries: [(&str, &[u8]); 4] = [
-            ("Apple", b"<p>A fruit <img src=\"img/a.png\"></p>"),
+            ("Apple", b"<p>A fruit <img src=\"/img/a.png\"><script src=\"/toggle.js\"></script></p>"),
             ("apples", b"@@@LINK=Apple\r\n"),
             ("Banana", b"<p>Yellow</p>"),
             ("cherry", b"<p>Red</p>"),
@@ -384,6 +388,21 @@ mod tests {
         assert!(found[0].html.contains("A fruit"));
         assert!(library.lookup("apples")[0].html.contains("A fruit"));
         assert!(library.lookup("durian").is_empty());
+
+        let page = crate::serve_resource(Some(&library), "/0/", Some("entry=%61pples"));
+        assert_eq!(page.status(), 200);
+        assert_eq!(page.headers()["Content-Type"], "text/html; charset=utf-8");
+        assert_eq!(page.headers()["Cache-Control"], "no-store");
+        let csp = page.headers()["Content-Security-Policy"].to_str().unwrap();
+        assert!(csp.contains("sandbox allow-scripts;"));
+        assert!(csp.contains("script-src 'unsafe-inline' mdict: http://mdict.localhost;"));
+        let html = String::from_utf8(page.into_body()).unwrap();
+        assert!(html.contains("<img src=\"img/a.png\">"));
+        assert!(html.contains("<script src=\"toggle.js\"></script>"));
+        assert_eq!(
+            crate::serve_resource(Some(&library), "/0/", Some("entry=durian")).status(),
+            404
+        );
 
         assert_eq!(library.suggest("ap", 10), vec!["Apple", "apples"]);
         assert_eq!(library.suggest("B", 10), vec!["Banana"]);

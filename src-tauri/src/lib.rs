@@ -417,13 +417,52 @@ fn mime_type(path: &str) -> &'static str {
     }
 }
 
+// Dictionary scripts run in an opaque-origin frame, with access to local
+// dictionary resources. Keep this policy separate from the app's own CSP.
+const ENTRY_CSP: &str = "sandbox allow-scripts; default-src 'none'; \
+    script-src 'unsafe-inline' mdict: http://mdict.localhost; \
+    style-src 'unsafe-inline' mdict: http://mdict.localhost; \
+    img-src data: blob: mdict: http://mdict.localhost; \
+    font-src data: mdict: http://mdict.localhost; \
+    media-src blob: data: mdict: http://mdict.localhost; \
+    connect-src mdict: http://mdict.localhost; object-src 'none'; form-action 'none'; \
+    base-uri mdict: http://mdict.localhost";
+
+fn serve_entry(library: &Library, id: usize, word: &str) -> Option<String> {
+    static ROOT_URL: OnceLock<regex::Regex> = OnceLock::new();
+    let entry = library.definition(id, &percent_decode(word))?;
+    // Keep root-relative resource attributes within this dictionary.
+    let root_url = ROOT_URL.get_or_init(|| {
+        regex::Regex::new(r#"(?i)(\b(?:src|href)\s*=\s*["'])/([^/])"#).unwrap()
+    });
+    let html = root_url.replace_all(&entry.html, "${1}${2}");
+    Some(format!(
+        "{}{}{}",
+        include_str!("entry-frame.html"),
+        html,
+        "</body></html>"
+    ))
+}
+
 /// Serves `mdict://localhost/<dictionary id>/<resource path>`: files next to
 /// the `.mdx` file first, then resources stored in its `.mdd` files.
-fn serve_resource(uri_path: &str) -> tauri::http::Response<Vec<u8>> {
+/// A query on the dictionary root serves a definition document.
+fn serve_resource(
+    library: Option<&Library>,
+    uri_path: &str,
+    query: Option<&str>,
+) -> tauri::http::Response<Vec<u8>> {
     let decoded = percent_decode(uri_path.trim_start_matches('/'));
     let found = decoded.split_once('/').and_then(|(id, path)| {
         let id = id.parse::<usize>().ok()?;
-        let bytes = library()?.resource(id, path)?;
+        if path.is_empty() {
+            let word = query?.strip_prefix("entry=")?;
+            return Some((
+                serve_entry(library?, id, word)?.into_bytes(),
+                "text/html; charset=utf-8",
+            ));
+        }
+        let bytes = library?.resource(id, path)?;
         if audio::is_speex(path) {
             // Web views cannot play Speex, so convert it to WAV.
             return match audio::speex_to_wav(&bytes) {
@@ -436,25 +475,85 @@ fn serve_resource(uri_path: &str) -> tauri::http::Response<Vec<u8>> {
         }
         Some((bytes, mime_type(path)))
     });
-    let builder = tauri::http::Response::builder().header("Access-Control-Allow-Origin", "*");
+    let builder = tauri::http::Response::builder()
+        .header("Access-Control-Allow-Origin", "*")
+        .header("Content-Security-Policy", ENTRY_CSP)
+        .header("X-Content-Type-Options", "nosniff");
     match found {
         Some((bytes, mime)) => builder
             .status(200)
             .header("Content-Type", mime)
-            .header("Cache-Control", "max-age=3600")
+            .header(
+                "Cache-Control",
+                if query.is_some() { "no-store" } else { "max-age=3600" },
+            )
             .body(bytes),
         None => builder.status(404).body(Vec::new()),
     }
     .unwrap_or_default()
 }
 
+#[tauri::command]
+fn set_window_on_top(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+    window
+        .set_always_on_top(enabled)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn hide_to_tray(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.app_handle().tray_by_id("dictionary").is_none() {
+        return Err("The system tray is unavailable.".into());
+    }
+    window.hide().map_err(|error| error.to_string())
+}
+
+fn create_tray(app: &AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::TrayIconBuilder;
+
+    let show = MenuItem::with_id(app, "show_dictionary", "Show MDict Rust", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit_dictionary", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let mut tray = TrayIconBuilder::with_id("dictionary")
+        .tooltip("MDict Rust")
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show_dictionary" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                }
+            }
+            "quit_dictionary" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            if let Err(error) = create_tray(app.handle()) {
+                eprintln!("Could not create the system tray icon: {error}");
+            }
+            Ok(())
+        })
         .register_asynchronous_uri_scheme_protocol("mdict", |_ctx, request, responder| {
-            let path = request.uri().path().to_string();
-            std::thread::spawn(move || responder.respond(serve_resource(&path)));
+            std::thread::spawn(move || {
+                responder.respond(serve_resource(
+                    library().as_deref(),
+                    request.uri().path(),
+                    request.uri().query(),
+                ))
+            });
         })
         .invoke_handler(tauri::generate_handler!(
             search_components,
@@ -464,8 +563,10 @@ pub fn run() {
             choose_folder,
             open_folder,
             suggest_words,
-            lookup_word
+            lookup_word,
+            set_window_on_top,
+            hide_to_tray
         ))
         .run(tauri::generate_context!())
-        .expect("error while running DictTango");
+        .expect("error while running MDict Rust");
 }

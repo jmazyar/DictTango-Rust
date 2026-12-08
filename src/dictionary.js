@@ -15,17 +15,14 @@
   const chooseButton = document.getElementById("choose-folder");
 
   const SUGGESTION_LIMIT = 200;
-  const FRAME_STYLE = `
-    html, body { margin: 0; overflow-y: hidden; }
-    body {
-      padding: 2px 4px 8px;
-      color: #1f2937;
-      font: 15px/1.55 "Segoe UI", system-ui, "Microsoft YaHei", sans-serif;
-      overflow-wrap: anywhere;
-    }
-    img { max-width: 100%; height: auto; }
-    hr.dt-entry-separator { border: 0; border-top: 1px dashed #cbd5e1; margin: 14px 0; }
-  `;
+  const dictionaryJumps = document.getElementById("dictionary-jumps");
+  const jumpList = document.getElementById("dictionary-jump-list");
+  const entryFrames = new Map();
+  const selectionMenu = document.getElementById("definition-menu");
+  const lookupSelection = document.getElementById("definition-lookup");
+  const copySelection = document.getElementById("definition-copy");
+  let selectedText = "";
+  let menuSource = null;
 
   let library = null;
   let currentFolder = null;
@@ -64,7 +61,8 @@
       button.addEventListener("click", chooseFolder);
       box.appendChild(button);
     }
-    definitions.replaceChildren(box);
+    resetDefinitions();
+    definitions.appendChild(box);
   }
 
   async function chooseFolder() {
@@ -73,6 +71,8 @@
   }
 
   async function openFolder(folder) {
+    ++lookupRequest;
+    library = null;
     chooseButton.disabled = reloadButton.disabled = true;
     folderLabel.textContent = folder;
     folderLabel.title = folder;
@@ -219,9 +219,17 @@
 
   // -------------------------------------------------------------- rendering
 
-  function renderDefinitions(word, results) {
+  function resetDefinitions() {
+    closeSelectionMenu();
     definitions.replaceChildren();
     definitions.scrollTop = 0;
+    entryFrames.clear();
+    jumpList.replaceChildren();
+    dictionaryJumps.hidden = true;
+  }
+
+  function renderDefinitions(word, results) {
+    resetDefinitions();
     if (!results.length) {
       showMessage(`No entry for “${word}”`, "Check the spelling or pick a word from the list.");
       return;
@@ -231,6 +239,7 @@
     heading.textContent = word;
     definitions.appendChild(heading);
 
+    dictionaryJumps.hidden = false;
     for (const result of results) {
       const section = document.createElement("section");
       section.className = "dict-result";
@@ -240,16 +249,32 @@
       header.className = "dict-title";
       header.textContent = result.title;
       header.title = "Collapse or expand";
-      header.addEventListener("click", () => section.classList.toggle("collapsed"));
+      const setExpanded = expanded => {
+        section.classList.toggle("collapsed", !expanded);
+        header.setAttribute("aria-expanded", String(expanded));
+      };
+      setExpanded(true);
+      header.addEventListener("click", () => setExpanded(section.classList.contains("collapsed")));
 
       const frame = document.createElement("iframe");
       frame.className = "dict-frame";
       frame.title = result.title;
-      frame.addEventListener("load", () => setupFrame(frame, result));
-      frame.srcdoc = buildDocument(result);
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.src = `${dictionaryBase(result.dict_id)}?entry=${encodeURIComponent(word)}`;
 
       section.append(header, frame);
       definitions.appendChild(section);
+      entryFrames.set(frame.contentWindow, { frame, dictId: result.dict_id });
+
+      const jump = document.createElement("button");
+      jump.type = "button";
+      jump.textContent = result.title;
+      jump.addEventListener("click", () => {
+        setExpanded(true);
+        header.focus({ preventScroll: true });
+        section.scrollIntoView({ block: "start" });
+      });
+      jumpList.appendChild(jump);
     }
   }
 
@@ -257,26 +282,33 @@
     return `${resourceBase}${dictId}/`;
   }
 
-  function buildDocument(result) {
-    // Root-relative URLs ("/style.css") would lose the dictionary id, so make
-    // them relative to the dictionary's own base URL.
-    const html = result.html.replace(/((?:src|href)\s*=\s*["'])\/(?!\/)/gi, "$1");
-    return `<!doctype html><html><head><meta charset="utf-8">` +
-      `<base href="${dictionaryBase(result.dict_id)}">` +
-      `<style>${FRAME_STYLE}</style></head><body>${html}</body></html>`;
-  }
-
-  function setupFrame(frame, result) {
-    const doc = frame.contentDocument;
-    if (!doc) return;
-    const resize = () => {
-      frame.style.height = `${doc.documentElement.scrollHeight}px`;
-    };
-    resize();
-    new ResizeObserver(resize).observe(doc.body);
-    doc.addEventListener("click", event => onFrameClick(event, doc, result));
-    loadEmbeddedMedia(doc);
-  }
+  window.addEventListener("message", event => {
+    const entry = entryFrames.get(event.source);
+    if (!entry || event.origin !== "null" || !event.data) return;
+    const { frame, dictId } = entry;
+    const { type, value } = event.data;
+    if (type === "height" && Number.isFinite(value)) {
+      frame.style.height = `${Math.max(1, Math.min(value, 1_000_000))}px`;
+    } else if (type === "anchor" && Number.isFinite(value)) {
+      const offset = frame.getBoundingClientRect().top - definitions.getBoundingClientRect().top;
+      definitions.scrollBy({ top: offset + value, behavior: "smooth" });
+    } else if (type === "dismiss-menu") {
+      closeSelectionMenu();
+    } else if (type === "selection-menu" && typeof value?.text === "string" &&
+        Number.isFinite(value.x) && Number.isFinite(value.y) && frame.getClientRects().length) {
+      const bounds = frame.getBoundingClientRect();
+      const style = getComputedStyle(frame);
+      openSelectionMenu(
+        value.text,
+        bounds.left + parseFloat(style.paddingLeft) + value.x,
+        bounds.top + parseFloat(style.paddingTop) + value.y,
+        frame
+      );
+    } else if (typeof value === "string" && value.length <= 8192) {
+      if (type === "lookup") lookup(safeDecode(value));
+      if (type === "sound") playSound(resourceUrl(dictId, safeDecode(value)));
+    }
+  });
 
   // Audio is fetched and played from memory: on Linux the media engine
   // cannot stream from the app's custom mdict:// scheme directly.
@@ -306,21 +338,6 @@
     }
   }
 
-  // <audio>/<video> elements inside entries get the same treatment.
-  function loadEmbeddedMedia(doc) {
-    for (const element of doc.querySelectorAll("audio[src], video[src], source[src]")) {
-      const url = element.src;
-      if (!url.startsWith(resourceBase)) continue;
-      audioBlobUrl(url)
-        .then(blob => {
-          element.src = blob;
-          const media = element.closest("audio, video");
-          if (media && element !== media) media.load();
-        })
-        .catch(() => {});
-    }
-  }
-
   function resourceUrl(dictId, path) {
     const clean = path.replace(/\\/g, "/").replace(/^\/+/, "");
     return dictionaryBase(dictId) + clean.split("/").map(encodeURIComponent).join("/");
@@ -334,34 +351,70 @@
     }
   }
 
-  function scrollToAnchor(doc, name) {
-    const target = doc.getElementById(name) || doc.getElementsByName(name)[0];
-    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function onFrameClick(event, doc, result) {
-    const link = event.target.closest && event.target.closest("a[href]");
-    if (!link) return;
-    const href = link.getAttribute("href").trim();
-    const lower = href.toLowerCase();
-    event.preventDefault();
-
-    if (lower.startsWith("entry://") || lower.startsWith("bword://")) {
-      const target = href.slice(8);
-      if (target.startsWith("#")) {
-        scrollToAnchor(doc, target.slice(1));
-      } else {
-        lookup(safeDecode(target.split("#")[0]));
-      }
-    } else if (lower.startsWith("sound://")) {
-      playSound(resourceUrl(result.dict_id, safeDecode(href.slice(8))));
-    } else if (href.startsWith("#")) {
-      scrollToAnchor(doc, href.slice(1));
-    }
-    // Other links (web pages, files) are not opened inside the app.
-  }
-
   // ----------------------------------------------------------------- events
+
+  function openSelectionMenu(text, x, y, source) {
+    if (!text.trim()) return;
+    selectedText = text;
+    menuSource = source;
+    selectionMenu.hidden = false;
+    selectionMenu.style.left = `${Math.max(0, Math.min(x, innerWidth - selectionMenu.offsetWidth))}px`;
+    selectionMenu.style.top = `${Math.max(0, Math.min(y, innerHeight - selectionMenu.offsetHeight))}px`;
+    lookupSelection.focus({ preventScroll: true });
+  }
+
+  function closeSelectionMenu(restoreFocus = false) {
+    selectionMenu.hidden = true;
+    if (restoreFocus) menuSource?.focus({ preventScroll: true });
+    menuSource = null;
+    selectedText = "";
+  }
+
+  definitions.addEventListener("contextmenu", event => {
+    const selection = window.getSelection();
+    const text = selection?.toString();
+    if (!text?.trim() || !definitions.contains(selection.anchorNode)) return;
+    event.preventDefault();
+    openSelectionMenu(text, event.clientX, event.clientY, definitions);
+  });
+  lookupSelection.addEventListener("click", () => {
+    const word = selectedText;
+    closeSelectionMenu();
+    input.focus();
+    lookup(word);
+  });
+  copySelection.addEventListener("click", async () => {
+    const text = selectedText;
+    closeSelectionMenu(true);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const active = document.activeElement;
+      const buffer = document.createElement("textarea");
+      buffer.value = text;
+      buffer.style.cssText = "position: fixed; opacity: 0;";
+      document.body.appendChild(buffer);
+      buffer.select();
+      if (!document.execCommand("copy")) setStatus("Could not copy the selected text.");
+      buffer.remove();
+      active?.focus({ preventScroll: true });
+    }
+  });
+  selectionMenu.addEventListener("keydown", event => {
+    if (event.key === "Escape") closeSelectionMenu(true);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      (document.activeElement === lookupSelection ? copySelection : lookupSelection).focus();
+    }
+  });
+  selectionMenu.addEventListener("focusout", event => {
+    if (event.relatedTarget && !selectionMenu.contains(event.relatedTarget)) closeSelectionMenu();
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!selectionMenu.contains(event.target)) closeSelectionMenu();
+  }, true);
+  definitions.addEventListener("scroll", () => closeSelectionMenu());
+  window.addEventListener("resize", () => closeSelectionMenu());
 
   input.addEventListener("input", () => {
     clearTimeout(suggestTimer);
@@ -407,7 +460,7 @@
       await openFolder(saved);
     } else {
       showMessage(
-        "Welcome to DictTango",
+        "Welcome to MDict Rust",
         [
           "Choose the folder that holds your MDict dictionaries.",
           "Every .mdx file in the folder and its sub-folders is loaded, together with matching .mdd resource files (images, sounds, styles).",

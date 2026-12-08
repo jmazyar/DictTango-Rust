@@ -25,8 +25,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: DictTango ${{ github.ref_name }}
-          releaseBody: Windows x64 release of DictTango. Includes installer packages and a portable app.
+          releaseName: MDict Rust ${{ github.ref_name }}
+          releaseBody: Windows x64 release of MDict Rust. Includes installer packages and a portable app.
           releaseDraft: false
           prerelease: false
           uploadPlainBinary: true
@@ -37,16 +37,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
-          $portableDir = "dist/DictTango"
-          $exe = "src-tauri/target/x86_64-pc-windows-msvc/release/dict-tango.exe"
-          $archive = "dist/DictTango-portable-win64.zip"
+          $portableDir = "dist/MDict-Rust"
+          $exe = "src-tauri/target/x86_64-pc-windows-msvc/release/mdict-rust.exe"
+          $archive = "dist/MDict-Rust-portable-win64.zip"
 
           if (-not (Test-Path $exe)) {
             throw "Build output not found: $exe"
           }
 
           New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
-          Copy-Item $exe "$portableDir/DictTango.exe"
+          Copy-Item $exe "$portableDir/MDict-Rust.exe"
           Compress-Archive -Path "$portableDir/*" -DestinationPath $archive -Force
 
           gh release upload "$env:GITHUB_REF_NAME" $archive --clobber
@@ -54,7 +54,7 @@ jobs:
       - name: Upload portable build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DictTango-portable-win64
-          path: dist/DictTango-portable-win64.zip
+          name: MDict-Rust-portable-win64
+          path: dist/MDict-Rust-portable-win64.zip
           if-no-files-found: error
           retention-days: 30

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DictTango</title>
+    <title>MDict Rust</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -11,7 +11,12 @@
       <nav class="tabs">
         <button class="tab active" data-tab="dictionary" type="button">Dictionary</button>
         <button class="tab" data-tab="components" type="button">Character Components</button>
+        <div class="window-controls" aria-label="Window controls">
+          <button id="window-on-top" type="button" aria-pressed="false">Always on top</button>
+          <button id="window-to-tray" type="button">Hide to tray</button>
+        </div>
       </nav>
+      <p id="window-error" role="alert" hidden></p>
 
       <section id="tab-dictionary" class="tab-panel dictionary active">
         <header class="topbar">
@@ -35,7 +40,11 @@
         </div>
         <div class="dict-body">
           <aside id="word-list" class="word-list" tabindex="-1"></aside>
-          <article id="definitions" class="definitions"></article>
+          <article id="definitions" class="definitions" tabindex="-1"></article>
+          <nav id="dictionary-jumps" class="dictionary-jumps" aria-label="Dictionaries with this entry" hidden>
+            <h2>Dictionaries</h2>
+            <div id="dictionary-jump-list"></div>
+          </nav>
         </div>
       </section>
 
@@ -68,6 +77,10 @@
         </section>
       </section>
     </main>
+    <div id="definition-menu" class="definition-menu" role="menu" aria-label="Selected definition text" hidden>
+      <button id="definition-lookup" type="button" role="menuitem">Look up selection</button>
+      <button id="definition-copy" type="button" role="menuitem">Copy</button>
+    </div>
     <script src="/app.js"></script>
     <script src="/dictionary.js"></script>
   </body>

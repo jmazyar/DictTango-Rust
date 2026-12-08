@@ -1,0 +1,90 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<base href="./">
+<style>
+  html, body { margin: 0; overflow-y: hidden; }
+  body {
+    box-sizing: border-box;
+    padding: 2px 4px 8px;
+    color: #1f2937;
+    font: 15px/1.55 "Segoe UI", system-ui, "Microsoft YaHei", sans-serif;
+    overflow-wrap: anywhere;
+  }
+  img { max-width: 100%; height: auto; }
+  hr.dt-entry-separator { border: 0; border-top: 1px dashed #cbd5e1; margin: 14px 0; }
+</style>
+<script>
+  (() => {
+    const send = (type, value) => parent.postMessage({ type, value }, "*");
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const resize = () => {
+        const body = document.body;
+        send("height", Math.ceil(Math.max(body.getBoundingClientRect().bottom, body.scrollHeight)));
+      };
+      new ResizeObserver(resize).observe(document.body);
+      document.addEventListener("load", resize, true);
+      document.fonts.ready.then(resize);
+      resize();
+
+      document.addEventListener("pointerdown", () => send("dismiss-menu"), true);
+      document.addEventListener("contextmenu", event => {
+        const text = window.getSelection()?.toString();
+        if (!text?.trim() || event.target.closest?.("input, textarea, [contenteditable]")) return;
+        event.preventDefault();
+        send("selection-menu", { text, x: event.clientX, y: event.clientY });
+      }, true);
+
+      document.addEventListener("click", event => {
+        const link = event.target.closest?.("a[href]");
+        if (!link || event.defaultPrevented) return;
+        const href = link.getAttribute("href").trim();
+        const lower = href.toLowerCase();
+        // Allow legacy dictionaries to use javascript: links for UI controls.
+        if (lower.startsWith("javascript:")) return;
+        event.preventDefault();
+
+        if (lower.startsWith("sound://")) {
+          send("sound", href.slice(8));
+        } else if (lower.startsWith("entry://") || lower.startsWith("bword://")) {
+          const word = href.slice(8);
+          if (word.startsWith("#")) {
+            scrollToEntryAnchor(word.slice(1));
+          } else {
+            send("lookup", word.split("#")[0]);
+          }
+        } else if (href.startsWith("#")) {
+          scrollToEntryAnchor(href.slice(1));
+        }
+      });
+
+      for (const element of document.querySelectorAll("audio[src], video[src], source[src]")) {
+        const url = new URL(element.src, document.baseURI);
+        if (url.protocol !== "mdict:" && url.hostname !== "mdict.localhost") continue;
+        fetch(url)
+          .then(response => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.blob();
+          })
+          .then(blob => {
+            element.src = URL.createObjectURL(blob);
+            const media = element.closest("audio, video");
+            if (media && media !== element) media.load();
+          })
+          .catch(() => {});
+      }
+    });
+
+    function scrollToEntryAnchor(name) {
+      try {
+        name = decodeURIComponent(name);
+      } catch {}
+      const target = document.getElementById(name) || document.getElementsByName(name)[0];
+      if (target) send("anchor", target.getBoundingClientRect().top + window.scrollY);
+    }
+  })();
+</script>
+</head>
+<body>
