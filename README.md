@@ -46,6 +46,13 @@ git tag v2.0.0
 git push origin v2.0.0
 ```
 
+To remove the tag locally and from GitHub, replace `v2.0.0` with the tag you want to delete. Run the second command only if you pushed the tag.
+
+```bash
+git tag -d v2.0.0
+git push origin --delete tag v2.0.0
+```
+
 The release workflow builds Windows installer packages and `MDict-Rust-portable-win64.zip`. Use an installer for a standard installation, or extract the ZIP and run `MDict-Rust.exe` directly. The computer must have the Microsoft Edge WebView2 Runtime, which is already present on most current Windows systems.
 The portable ZIP is also available as a downloadable artifact on the workflow run for 30 days.
 
