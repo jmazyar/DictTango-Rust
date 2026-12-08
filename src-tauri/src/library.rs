@@ -350,6 +350,20 @@ impl Library {
     pub fn resource(&self, dict_id: usize, path: &str) -> Option<Vec<u8>> {
         self.dictionaries.get(dict_id)?.resource(path)
     }
+
+    pub fn about(&self, dict_id: usize) -> Option<String> {
+        let dictionary = self.dictionaries.get(dict_id)?;
+        let description = dictionary.mdx.attribute("Description").unwrap_or("").trim();
+        if !description.is_empty() {
+            return Some(description.into());
+        }
+
+        Some(format!(
+            "<p>{} entries · {} resource files</p><p>No description is included with this dictionary.</p>",
+            dictionary.mdx.keys.len(),
+            dictionary.mdds.len()
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -403,6 +417,10 @@ mod tests {
             crate::serve_resource(Some(&library), "/0/", Some("entry=durian")).status(),
             404
         );
+        let about = crate::serve_resource(Some(&library), "/0/", Some("about"));
+        assert_eq!(about.status(), 200);
+        assert!(String::from_utf8(about.into_body()).unwrap().contains("4 entries"));
+        assert_eq!(crate::serve_resource(Some(&library), "/1/", Some("about")).status(), 404);
 
         assert_eq!(library.suggest("ap", 10), vec!["Apple", "apples"]);
         assert_eq!(library.suggest("B", 10), vec!["Banana"]);

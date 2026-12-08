@@ -13,6 +13,7 @@
   const forwardButton = document.getElementById("dict-forward");
   const reloadButton = document.getElementById("reload-folder");
   const chooseButton = document.getElementById("choose-folder");
+  const aboutButton = document.getElementById("about-dictionaries");
 
   const SUGGESTION_LIMIT = 200;
   const dictionaryJumps = document.getElementById("dictionary-jumps");
@@ -25,6 +26,7 @@
   let menuSource = null;
 
   let library = null;
+  let showingAbout = false;
   let currentFolder = null;
   let suggestions = [];
   let selectedIndex = -1;
@@ -73,7 +75,7 @@
   async function openFolder(folder) {
     ++lookupRequest;
     library = null;
-    chooseButton.disabled = reloadButton.disabled = true;
+    chooseButton.disabled = reloadButton.disabled = aboutButton.disabled = true;
     folderLabel.textContent = folder;
     folderLabel.title = folder;
     setStatus("Loading dictionaries…");
@@ -82,6 +84,7 @@
       library = await call("open_folder", { path: folder });
       currentFolder = folder;
       const count = library.dictionaries.length;
+      aboutButton.disabled = !count;
       const titles = library.dictionaries
         .map(d => `${d.title} — ${d.entries.toLocaleString()} entries` +
           (d.resource_files ? ` (+${d.resource_files} .mdd)` : ""))
@@ -99,6 +102,8 @@
           [`No .mdx files were found in “${folder}” or its sub-folders.`, ...library.errors],
           true
         );
+      } else if (showingAbout) {
+        showAbout();
       } else if (input.value.trim()) {
         lookup(input.value.trim());
       } else {
@@ -118,6 +123,14 @@
   function showWelcome() {
     const lines = library.dictionaries.map(d => `• ${d.title} (${d.entries.toLocaleString()} entries)`);
     showMessage("Type a word to look it up", lines);
+  }
+
+  function showAbout() {
+    if (!library?.dictionaries.length) return;
+    ++lookupRequest;
+    showingAbout = true;
+    const pages = library.dictionaries.map(({ id, title }) => ({ dict_id: id, title }));
+    renderPages("About dictionaries", pages, "about");
   }
 
   // ------------------------------------------------------------ suggestions
@@ -176,6 +189,7 @@
       showMessage("No dictionaries loaded", "Choose the folder that contains your .mdx files first.", true);
       return;
     }
+    showingAbout = false;
     if (!keepInput && input.value.trim() !== word) {
       input.value = word;
       updateSuggestions();
@@ -229,14 +243,18 @@
   }
 
   function renderDefinitions(word, results) {
-    resetDefinitions();
     if (!results.length) {
       showMessage(`No entry for “${word}”`, "Check the spelling or pick a word from the list.");
       return;
     }
+    renderPages(word, results, `entry=${encodeURIComponent(word)}`);
+  }
+
+  function renderPages(title, results, query) {
+    resetDefinitions();
     const heading = document.createElement("h1");
     heading.className = "headword";
-    heading.textContent = word;
+    heading.textContent = title;
     definitions.appendChild(heading);
 
     dictionaryJumps.hidden = false;
@@ -260,7 +278,7 @@
       frame.className = "dict-frame";
       frame.title = result.title;
       frame.setAttribute("sandbox", "allow-scripts");
-      frame.src = `${dictionaryBase(result.dict_id)}?entry=${encodeURIComponent(word)}`;
+      frame.src = `${dictionaryBase(result.dict_id)}?${query}`;
 
       section.append(header, frame);
       definitions.appendChild(section);
@@ -450,6 +468,7 @@
   backButton.addEventListener("click", () => goHistory(-1));
   forwardButton.addEventListener("click", () => goHistory(1));
   chooseButton.addEventListener("click", chooseFolder);
+  aboutButton.addEventListener("click", showAbout);
   reloadButton.addEventListener("click", () => currentFolder && openFolder(currentFolder));
 
   // ---------------------------------------------------------------- startup

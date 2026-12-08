@@ -180,6 +180,16 @@ button.primary, .search-box .primary { color: white; background: #2563eb; border
 }
 .folder-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dict-status { white-space: nowrap; cursor: default; }
+.library-status { display: flex; align-items: center; gap: 12px; }
+.library-status button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1e40af;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.library-status button:not(:disabled):hover { text-decoration: underline; }
 
 .dict-body { display: grid; grid-template-columns: minmax(140px, 20%) minmax(0, 1fr) auto; min-height: 0; }
 .word-list {

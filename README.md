@@ -16,6 +16,7 @@ The chosen folder is remembered and reopened on the next start. Click ⟳ after 
 - Sound links (`sound://`) and audio players in entries play audio stored in the `.mdd` files (MP3, WAV, OGG, M4A). Speex pronunciations (`.spx`), common in older dictionaries, are converted to WAV on the fly, because web views cannot play Speex.
 - Click a dictionary's title bar to collapse or expand its section.
 - Select a dictionary in the right-hand **Dictionaries** list to jump to its definition for the current word.
+- Click **About dictionaries** after a folder loads to browse the About pages for all loaded dictionaries. The list on the right jumps to each page.
 - Select a word in a definition, right-click, and choose **Look up selection**.
 - Use **Always on top** to keep the window above other windows. **Hide to tray** hides the window. Choose **Show MDict Rust** in the tray menu to bring it back, or **Quit** to exit.
 - Entries can use inline scripts and styles, plus local dictionary resources, for controls such as expandable sections.

@@ -36,12 +36,15 @@
         </header>
         <div class="status-bar">
           <span id="folder-label" class="folder-label">No dictionary folder selected</span>
-          <span id="dict-status" class="dict-status"></span>
+          <div class="library-status">
+            <button id="about-dictionaries" type="button" disabled>About dictionaries</button>
+            <span id="dict-status" class="dict-status"></span>
+          </div>
         </div>
         <div class="dict-body">
           <aside id="word-list" class="word-list" tabindex="-1"></aside>
           <article id="definitions" class="definitions" tabindex="-1"></article>
-          <nav id="dictionary-jumps" class="dictionary-jumps" aria-label="Dictionaries with this entry" hidden>
+          <nav id="dictionary-jumps" class="dictionary-jumps" aria-label="Dictionaries" hidden>
             <h2>Dictionaries</h2>
             <div id="dictionary-jump-list"></div>
           </nav>

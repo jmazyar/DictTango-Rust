@@ -428,25 +428,24 @@ const ENTRY_CSP: &str = "sandbox allow-scripts; default-src 'none'; \
     connect-src mdict: http://mdict.localhost; object-src 'none'; form-action 'none'; \
     base-uri mdict: http://mdict.localhost";
 
-fn serve_entry(library: &Library, id: usize, word: &str) -> Option<String> {
+fn entry_document(html: &str) -> String {
     static ROOT_URL: OnceLock<regex::Regex> = OnceLock::new();
-    let entry = library.definition(id, &percent_decode(word))?;
     // Keep root-relative resource attributes within this dictionary.
     let root_url = ROOT_URL.get_or_init(|| {
         regex::Regex::new(r#"(?i)(\b(?:src|href)\s*=\s*["'])/([^/])"#).unwrap()
     });
-    let html = root_url.replace_all(&entry.html, "${1}${2}");
-    Some(format!(
+    let html = root_url.replace_all(html, "${1}${2}");
+    format!(
         "{}{}{}",
         include_str!("entry-frame.html"),
         html,
         "</body></html>"
-    ))
+    )
 }
 
 /// Serves `mdict://localhost/<dictionary id>/<resource path>`: files next to
 /// the `.mdx` file first, then resources stored in its `.mdd` files.
-/// A query on the dictionary root serves a definition document.
+/// A query on the dictionary root serves a definition or About page.
 fn serve_resource(
     library: Option<&Library>,
     uri_path: &str,
@@ -455,14 +454,21 @@ fn serve_resource(
     let decoded = percent_decode(uri_path.trim_start_matches('/'));
     let found = decoded.split_once('/').and_then(|(id, path)| {
         let id = id.parse::<usize>().ok()?;
+        let library = library?;
         if path.is_empty() {
-            let word = query?.strip_prefix("entry=")?;
+            let query = query?;
+            let html = if query == "about" {
+                library.about(id)?
+            } else {
+                let word = percent_decode(query.strip_prefix("entry=")?);
+                library.definition(id, &word)?.html
+            };
             return Some((
-                serve_entry(library?, id, word)?.into_bytes(),
+                entry_document(&html).into_bytes(),
                 "text/html; charset=utf-8",
             ));
         }
-        let bytes = library?.resource(id, path)?;
+        let bytes = library.resource(id, path)?;
         if audio::is_speex(path) {
             // Web views cannot play Speex, so convert it to WAV.
             return match audio::speex_to_wav(&bytes) {
