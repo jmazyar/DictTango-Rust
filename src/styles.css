@@ -180,7 +180,9 @@ button.primary, .search-box .primary { color: white; background: #2563eb; border
 }
 .folder-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dict-status { white-space: nowrap; cursor: default; }
-.library-status { display: flex; align-items: center; gap: 12px; }
+.library-status { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.library-status .dict-status:empty { display: none; }
+.library-status:has(button) { flex-shrink: 0; }
 .library-status button {
   padding: 0;
   border: 0;
@@ -191,11 +193,29 @@ button.primary, .search-box .primary { color: white; background: #2563eb; border
 }
 .library-status button:not(:disabled):hover { text-decoration: underline; }
 
-.dict-body { display: grid; grid-template-columns: minmax(140px, 20%) minmax(0, 1fr) auto; min-height: 0; }
+.dict-body {
+  display: grid;
+  grid-template-columns: clamp(120px, var(--index-width, 20%), 33%) 6px minmax(0, 1fr);
+  min-height: 0;
+}
+.dict-body.has-dictionary-jumps {
+  grid-template-columns: clamp(120px, var(--index-width, 20%), 33%) 6px minmax(0, 1fr) 6px
+    clamp(120px, var(--dictionaries-width, clamp(130px, 17vw, 200px)), 33%);
+}
+.sidebar-divider {
+  background: #e2e8f0;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sidebar-divider:hover, .sidebar-divider:focus-visible, .sidebar-divider.dragging {
+  background: #93c5fd;
+  outline: 0;
+}
+.dict-body.resizing-sidebars { cursor: col-resize; user-select: none; }
+.dict-body.resizing-sidebars iframe { pointer-events: none; }
 .word-list {
   overflow-y: auto;
   padding: 6px;
-  border-right: 1px solid #dde4eb;
   background: #f7f9fb;
 }
 .word {
@@ -232,6 +252,8 @@ button.primary, .search-box .primary { color: white; background: #2563eb; border
 }
 .dict-title::before { content: "▾ "; }
 .dict-result.collapsed .dict-title::before { content: "▸ "; }
+.dict-title.with-icon { display: flex; align-items: center; gap: 7px; }
+.dict-title img { width: 20px; height: 20px; flex: none; object-fit: contain; }
 .dict-result.collapsed .dict-title { border-bottom: 0; }
 .dict-result.collapsed .dict-frame { display: none; }
 .dict-frame { display: block; width: 100%; height: 60px; padding: 0 8px; border: 0; }
@@ -261,14 +283,14 @@ button.primary, .search-box .primary { color: white; background: #2563eb; border
 #window-error { margin: 0; padding: 6px 20px; color: #991b1b; background: #fef2f2; }
 
 .dictionary-jumps {
-  width: clamp(130px, 17vw, 200px);
+  min-width: 0;
   overflow-y: auto;
   padding: 10px 8px;
-  border-left: 1px solid #dde4eb;
   background: #f7f9fb;
 }
 .dictionary-jumps h2 { margin: 0 8px 8px; font-size: 13px; color: #475569; }
 .dictionary-jumps button {
+  display: block;
   width: 100%;
   padding: 5px 8px;
   border: 0;
@@ -276,7 +298,9 @@ button.primary, .search-box .primary { color: white; background: #2563eb; border
   background: transparent;
   text-align: left;
   font-size: 13px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
 }
 .dictionary-jumps button:hover { background: #e2e8f0; }

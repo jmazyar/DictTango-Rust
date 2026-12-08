@@ -24,6 +24,9 @@
 
   const SUGGESTION_LIMIT = 200;
   const dictionaryJumps = document.getElementById("dictionary-jumps");
+  const dictionaryBody = document.querySelector(".dict-body");
+  const indexDivider = document.getElementById("index-divider");
+  const dictionariesDivider = document.getElementById("dictionaries-divider");
   const jumpList = document.getElementById("dictionary-jump-list");
   const entryFrames = new Map();
   const pageSections = [];
@@ -277,6 +280,11 @@
 
   // -------------------------------------------------------------- rendering
 
+  function showDictionaryJumps(visible) {
+    dictionaryJumps.hidden = dictionariesDivider.hidden = !visible;
+    dictionaryBody.classList.toggle("has-dictionary-jumps", visible);
+  }
+
   function resetDefinitions() {
     closeSelectionMenu();
     definitions.replaceChildren();
@@ -286,7 +294,7 @@
     currentPage = null;
     expandButton.disabled = collapseButton.disabled = true;
     jumpList.replaceChildren();
-    dictionaryJumps.hidden = true;
+    showDictionaryJumps(false);
   }
 
   function renderDefinitions(word, results) {
@@ -305,7 +313,7 @@
     heading.textContent = title;
     definitions.appendChild(heading);
 
-    dictionaryJumps.hidden = false;
+    showDictionaryJumps(true);
     expandButton.disabled = collapseButton.disabled = false;
     const resultsByDictionary = new Map(results.map(result => [result.dict_id, result]));
     for (const dictionary of library.dictionaries) {
@@ -319,6 +327,17 @@
       header.className = "dict-title";
       header.textContent = result.title;
       header.title = "Collapse or expand";
+      if (query === "about" && dictionary.icon) {
+        const icon = document.createElement("img");
+        icon.alt = "";
+        icon.addEventListener("error", () => {
+          icon.remove();
+          header.classList.remove("with-icon");
+        }, { once: true });
+        icon.src = resourceUrl(dictionary.id, dictionary.icon);
+        header.prepend(icon);
+        header.classList.add("with-icon");
+      }
 
       const frame = document.createElement("iframe");
       frame.className = "dict-frame";
@@ -341,7 +360,9 @@
 
       const jump = document.createElement("button");
       jump.type = "button";
-      jump.textContent = result.title;
+      const filename = dictionary.file.split(/[\\/]/).pop();
+      jump.textContent = filename.replace(/\.mdx$/i, "");
+      jump.title = dictionary.file;
       jump.addEventListener("click", () => {
         openSection(page);
         header.focus({ preventScroll: true });
@@ -445,7 +466,61 @@
     }
   }
 
+  function setupSidebarDivider(divider, sidebar, widthProperty, direction) {
+    const minWidth = 120;
+    const maxWidth = () => Math.floor(dictionaryBody.clientWidth * 0.33);
+    const width = () => Math.round(sidebar.getBoundingClientRect().width);
+    const updateRange = () => {
+      if (divider.hidden || !width()) return;
+      divider.setAttribute("aria-valuemax", maxWidth());
+      divider.setAttribute("aria-valuenow", width());
+    };
+    const resize = nextWidth => {
+      const clamped = Math.max(minWidth, Math.min(nextWidth, maxWidth()));
+      dictionaryBody.style.setProperty(widthProperty, `${clamped}px`);
+      updateRange();
+    };
+    divider.setAttribute("aria-valuemin", minWidth);
+    const observer = new ResizeObserver(updateRange);
+    observer.observe(sidebar);
+    observer.observe(dictionaryBody);
+
+    let drag;
+    divider.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      event.preventDefault();
+      divider.focus();
+      drag = { x: event.clientX, width: width() };
+      divider.setPointerCapture(event.pointerId);
+      divider.classList.add("dragging");
+      dictionaryBody.classList.add("resizing-sidebars");
+    });
+    divider.addEventListener("pointermove", event => {
+      if (!drag || !divider.hasPointerCapture(event.pointerId)) return;
+      resize(drag.width + direction * (event.clientX - drag.x));
+    });
+    divider.addEventListener("lostpointercapture", () => {
+      drag = null;
+      divider.classList.remove("dragging");
+      dictionaryBody.classList.remove("resizing-sidebars");
+    });
+    divider.addEventListener("keydown", event => {
+      const widths = {
+        ArrowLeft: width() - direction * 16,
+        ArrowRight: width() + direction * 16,
+        Home: minWidth,
+        End: maxWidth(),
+      };
+      if (!Object.hasOwn(widths, event.key)) return;
+      event.preventDefault();
+      resize(widths[event.key]);
+    });
+  }
+
   // ----------------------------------------------------------------- events
+
+  setupSidebarDivider(indexDivider, wordList, "--index-width", 1);
+  setupSidebarDivider(dictionariesDivider, dictionaryJumps, "--dictionaries-width", -1);
 
   function openSelectionMenu(text, x, y, source) {
     if (!text.trim()) return;

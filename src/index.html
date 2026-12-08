@@ -35,18 +35,24 @@
           </div>
         </header>
         <div class="status-bar">
-          <span id="folder-label" class="folder-label">No dictionary folder selected</span>
           <div class="library-status">
-            <button id="about-dictionaries" type="button" disabled>About dictionaries</button>
-            <button id="order-dictionaries" type="button" disabled>Dictionary order</button>
+            <span id="dict-status" class="dict-status"></span>
+            <span id="folder-label" class="folder-label">No dictionary folder selected</span>
+          </div>
+          <div class="library-status">
             <button id="expand-dictionaries" type="button" aria-pressed="false" disabled>Expand all</button>
             <button id="collapse-dictionaries" type="button" disabled>Collapse all</button>
-            <span id="dict-status" class="dict-status"></span>
+            <button id="order-dictionaries" type="button" disabled>Dictionary order</button>
+            <button id="about-dictionaries" type="button" disabled>About dictionaries</button>
           </div>
         </div>
         <div class="dict-body">
-          <aside id="word-list" class="word-list" tabindex="-1"></aside>
+          <aside id="word-list" class="word-list" tabindex="-1" aria-label="Word index"></aside>
+          <div id="index-divider" class="sidebar-divider" role="separator" aria-orientation="vertical"
+            aria-label="Word index width" aria-controls="word-list" tabindex="0"></div>
           <article id="definitions" class="definitions" tabindex="-1"></article>
+          <div id="dictionaries-divider" class="sidebar-divider" role="separator" aria-orientation="vertical"
+            aria-label="Dictionary list width" aria-controls="dictionary-jumps" tabindex="0" hidden></div>
           <nav id="dictionary-jumps" class="dictionary-jumps" aria-label="Dictionaries" hidden>
             <h2>Dictionaries</h2>
             <div id="dictionary-jump-list"></div>

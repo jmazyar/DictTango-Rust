@@ -4,6 +4,7 @@ use crate::mdict::MdictFile;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
+use std::sync::OnceLock;
 
 /// How deep sub-folders are searched for `.mdx` files.
 const MAX_SCAN_DEPTH: usize = 6;
@@ -17,6 +18,7 @@ pub struct DictionaryInfo {
     pub file: String,
     pub entries: usize,
     pub resource_files: usize,
+    pub icon: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -157,25 +159,65 @@ impl Dictionary {
     fn resource(&self, relative: &str) -> Option<Vec<u8>> {
         let relative = relative.replace('\\', "/");
         let relative = relative.trim_start_matches('/');
-        if relative.is_empty() {
-            return None;
-        }
-
-        let rel_path = Path::new(relative);
-        let safe = rel_path
-            .components()
-            .all(|component| matches!(component, Component::Normal(_)));
-        if safe {
-            let candidate = self.dir.join(rel_path);
-            if candidate.is_file() {
-                if let Ok(bytes) = std::fs::read(&candidate) {
-                    return Some(bytes);
-                }
-            }
+        if let Some(bytes) = self.local_resource(relative).and_then(|path| std::fs::read(path).ok()) {
+            return Some(bytes);
         }
 
         let &(mdd, key) = self.resources.get(&normalize_resource(relative))?;
         self.mdds[mdd as usize].record_bytes(key as usize).ok()
+    }
+
+    fn local_resource(&self, relative: &str) -> Option<PathBuf> {
+        let path = Path::new(relative);
+        if relative.is_empty() || !path.components().all(|part| matches!(part, Component::Normal(_))) {
+            return None;
+        }
+        let path = self.dir.join(path);
+        path.is_file().then_some(path)
+    }
+
+    fn icon(&self) -> Option<String> {
+        const FORMATS: &[&str] = &["png", "ico", "svg", "webp", "jpg", "jpeg", "gif", "bmp"];
+        let stem = self.path.file_stem()?.to_str()?;
+        for extension in FORMATS {
+            for extension in [extension.to_string(), extension.to_uppercase()] {
+                let name = format!("{stem}.{extension}");
+                if self.local_resource(&name).is_some() {
+                    return Some(name);
+                }
+            }
+        }
+        for name in [stem, "icon", "favicon", "logo"] {
+            for extension in FORMATS {
+                let path = format!("{name}.{extension}");
+                if self.resources.contains_key(&normalize_resource(&path)) {
+                    return Some(path);
+                }
+            }
+        }
+
+        static IMAGE_SOURCE: OnceLock<regex::Regex> = OnceLock::new();
+        let sources = IMAGE_SOURCE.get_or_init(|| {
+            regex::Regex::new(r#"(?i)<img\b[^>]*?\s+src\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>"']+))"#)
+                .unwrap()
+        });
+        for image in sources.captures_iter(self.mdx.attribute("Description")?) {
+            let source = image.iter().skip(1).flatten().next()?.as_str();
+            if source.starts_with("//") || source.contains(':') {
+                continue;
+            }
+            let path = source.replace('\\', "/");
+            let path = path.trim_start_matches('/').trim_start_matches("./");
+            let supported = Path::new(path)
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| FORMATS.contains(&extension.to_ascii_lowercase().as_str()));
+            if supported && (self.local_resource(path).is_some()
+                || self.resources.contains_key(&normalize_resource(path))) {
+                return Some(path.into());
+            }
+        }
+        None
     }
 }
 
@@ -293,6 +335,7 @@ impl Library {
                         .into_owned(),
                     entries: d.mdx.keys.len(),
                     resource_files: d.mdds.len(),
+                    icon: d.icon(),
                 })
                 .collect(),
             errors: self.errors.clone(),
@@ -384,7 +427,11 @@ mod tests {
         ];
         std::fs::write(sub.join("fruits.mdx"), build(&entries, &mdx)).unwrap();
         let mdd = Options { v2: true, utf16: true, encrypt_index: false, compression: 2, title: "" };
-        let resources: [(&str, &[u8]); 2] = [("\\img\\a.png", b"PNG"), ("\\x.css", b"MDD-CSS")];
+        let resources: [(&str, &[u8]); 3] = [
+            ("\\img\\a.png", b"PNG"),
+            ("\\x.css", b"MDD-CSS"),
+            ("\\icon.png", b"MDD-ICON"),
+        ];
         std::fs::write(sub.join("fruits.mdd"), build(&resources, &mdd)).unwrap();
         std::fs::write(sub.join("x.css"), b"FILE-CSS").unwrap();
 
@@ -394,6 +441,10 @@ mod tests {
         assert_eq!(info.dictionaries.len(), 1);
         assert_eq!(info.dictionaries[0].title, "Fruits");
         assert_eq!(info.dictionaries[0].resource_files, 1);
+        assert_eq!(info.dictionaries[0].icon.as_deref(), Some("icon.png"));
+        assert_eq!(library.resource(0, "icon.png").as_deref(), Some(&b"MDD-ICON"[..]));
+        std::fs::write(sub.join("fruits.ICO"), b"SIDECAR-ICON").unwrap();
+        assert_eq!(library.info().dictionaries[0].icon.as_deref(), Some("fruits.ICO"));
 
         let found = library.lookup("APPLE");
         assert_eq!(found.len(), 1);
