@@ -17,6 +17,8 @@ The chosen folder is remembered and reopened on the next start. Click ⟳ after 
 - Click a dictionary's title bar to collapse or expand its section.
 - Select a dictionary in the right-hand **Dictionaries** list to jump to its definition for the current word.
 - Click **About dictionaries** after a folder loads to browse the About pages for all loaded dictionaries. The list on the right jumps to each page.
+- Each lookup opens the first matching dictionary. Opening another closes the previous one. **Expand all** lets sections stay open together, and **Collapse all** closes them and returns to single-section mode.
+- Use **Dictionary order** to move dictionaries up or down or sort them by title. The app remembers the order for each folder and uses it for lookups and About pages.
 - Select a word in a definition, right-click, and choose **Look up selection**.
 - Use **Always on top** to keep the window above other windows. **Hide to tray** hides the window. Choose **Show MDict Rust** in the tray menu to bring it back, or **Quit** to exit.
 - Entries can use inline scripts and styles, plus local dictionary resources, for controls such as expandable sections.

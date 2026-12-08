@@ -38,6 +38,9 @@
           <span id="folder-label" class="folder-label">No dictionary folder selected</span>
           <div class="library-status">
             <button id="about-dictionaries" type="button" disabled>About dictionaries</button>
+            <button id="order-dictionaries" type="button" disabled>Dictionary order</button>
+            <button id="expand-dictionaries" type="button" aria-pressed="false" disabled>Expand all</button>
+            <button id="collapse-dictionaries" type="button" disabled>Collapse all</button>
             <span id="dict-status" class="dict-status"></span>
           </div>
         </div>
@@ -80,6 +83,21 @@
         </section>
       </section>
     </main>
+    <dialog id="dictionary-order-dialog" class="dictionary-order-dialog" aria-labelledby="dictionary-order-heading">
+      <form method="dialog">
+        <h2 id="dictionary-order-heading">Dictionary order</h2>
+        <select id="dictionary-order-list" aria-label="Dictionary order" size="10"></select>
+        <div class="dictionary-order-actions">
+          <button id="dictionary-order-up" type="button">Move up</button>
+          <button id="dictionary-order-down" type="button">Move down</button>
+          <button id="dictionary-order-sort" type="button">Sort A–Z</button>
+        </div>
+        <div class="dictionary-order-actions">
+          <button value="cancel">Cancel</button>
+          <button value="save" class="primary">Save order</button>
+        </div>
+      </form>
+    </dialog>
     <div id="definition-menu" class="definition-menu" role="menu" aria-label="Selected definition text" hidden>
       <button id="definition-lookup" type="button" role="menuitem">Look up selection</button>
       <button id="definition-copy" type="button" role="menuitem">Copy</button>

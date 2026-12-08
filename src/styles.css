@@ -240,7 +240,13 @@ button.primary, .search-box .primary { color: white; background: #2563eb; border
 .placeholder h2 { color: #1f2937; font-weight: 600; }
 .placeholder p { margin: 6px 0; text-align: left; overflow-wrap: anywhere; }
 .placeholder button { margin-top: 18px; padding: 10px 18px; border-radius: 8px; cursor: pointer; }
-.dictionary .search-box { min-width: 240px; }
+.dictionary .topbar { gap: 10px; padding: 6px 12px; }
+.dictionary .search-box { min-width: 0; max-width: none; padding: 2px; border-radius: 7px; }
+.dictionary .search-box input { min-width: 0; height: 30px; padding: 0 8px; font-size: 15px; }
+.dictionary .search-box button,
+.dictionary .history button,
+.dictionary .library button { min-width: 30px; height: 30px; padding: 0 8px; font-size: 13px; border-radius: 5px; }
+.dictionary .status-bar { gap: 8px; padding: 4px 12px; }
 
 .window-controls { display: flex; gap: 6px; margin: 0 0 5px auto; }
 .window-controls button {
@@ -274,6 +280,24 @@ button.primary, .search-box .primary { color: white; background: #2563eb; border
   cursor: pointer;
 }
 .dictionary-jumps button:hover { background: #e2e8f0; }
+
+.dictionary-order-dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  color: #1f2937;
+}
+.dictionary-order-dialog::backdrop { background: rgba(15, 23, 42, .35); }
+.dictionary-order-dialog h2 { margin: 0 0 10px; font-size: 18px; }
+.dictionary-order-dialog select { width: 100%; padding: 4px; font: inherit; }
+.dictionary-order-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.dictionary-order-actions button {
+  padding: 5px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  cursor: pointer;
+}
 
 .definition-menu {
   position: fixed;

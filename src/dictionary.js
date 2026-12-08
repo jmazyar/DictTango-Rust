@@ -14,11 +14,19 @@
   const reloadButton = document.getElementById("reload-folder");
   const chooseButton = document.getElementById("choose-folder");
   const aboutButton = document.getElementById("about-dictionaries");
+  const orderButton = document.getElementById("order-dictionaries");
+  const expandButton = document.getElementById("expand-dictionaries");
+  const collapseButton = document.getElementById("collapse-dictionaries");
+  const orderDialog = document.getElementById("dictionary-order-dialog");
+  const orderList = document.getElementById("dictionary-order-list");
+  const moveUpButton = document.getElementById("dictionary-order-up");
+  const moveDownButton = document.getElementById("dictionary-order-down");
 
   const SUGGESTION_LIMIT = 200;
   const dictionaryJumps = document.getElementById("dictionary-jumps");
   const jumpList = document.getElementById("dictionary-jump-list");
   const entryFrames = new Map();
+  const pageSections = [];
   const selectionMenu = document.getElementById("definition-menu");
   const lookupSelection = document.getElementById("definition-lookup");
   const copySelection = document.getElementById("definition-copy");
@@ -26,6 +34,8 @@
   let menuSource = null;
 
   let library = null;
+  let currentPage = null;
+  let expandAll = false;
   let showingAbout = false;
   let currentFolder = null;
   let suggestions = [];
@@ -75,7 +85,7 @@
   async function openFolder(folder) {
     ++lookupRequest;
     library = null;
-    chooseButton.disabled = reloadButton.disabled = aboutButton.disabled = true;
+    chooseButton.disabled = reloadButton.disabled = aboutButton.disabled = orderButton.disabled = true;
     folderLabel.textContent = folder;
     folderLabel.title = folder;
     setStatus("Loading dictionaries…");
@@ -83,8 +93,15 @@
     try {
       library = await call("open_folder", { path: folder });
       currentFolder = folder;
+      try {
+        const files = JSON.parse(localStorage.getItem(dictionaryOrderKey()));
+        if (Array.isArray(files)) applyDictionaryOrder(files);
+      } catch {
+        // A missing or unreadable preference leaves the folder order intact.
+      }
       const count = library.dictionaries.length;
       aboutButton.disabled = !count;
+      orderButton.disabled = count < 2;
       const titles = library.dictionaries
         .map(d => `${d.title} — ${d.entries.toLocaleString()} entries` +
           (d.resource_files ? ` (+${d.resource_files} .mdd)` : ""))
@@ -131,6 +148,31 @@
     showingAbout = true;
     const pages = library.dictionaries.map(({ id, title }) => ({ dict_id: id, title }));
     renderPages("About dictionaries", pages, "about");
+  }
+
+  function dictionaryOrderKey() {
+    return `dictionary-order:${currentFolder}`;
+  }
+
+  function applyDictionaryOrder(files) {
+    const ranks = new Map(files.map((file, index) => [file, index]));
+    const rank = dictionary => ranks.get(dictionary.file) ?? files.length;
+    library.dictionaries.sort((a, b) => rank(a) - rank(b));
+  }
+
+  function updateOrderButtons() {
+    const index = orderList.selectedIndex;
+    moveUpButton.disabled = index <= 0;
+    moveDownButton.disabled = index < 0 || index >= orderList.length - 1;
+  }
+
+  function moveDictionary(delta) {
+    const option = orderList.selectedOptions[0];
+    const neighbor = orderList.options[orderList.selectedIndex + delta];
+    if (!option || !neighbor) return;
+    orderList.insertBefore(delta < 0 ? option : neighbor, delta < 0 ? neighbor : option);
+    option.selected = true;
+    updateOrderButtons();
   }
 
   // ------------------------------------------------------------ suggestions
@@ -238,6 +280,9 @@
     definitions.replaceChildren();
     definitions.scrollTop = 0;
     entryFrames.clear();
+    pageSections.length = 0;
+    currentPage = null;
+    expandButton.disabled = collapseButton.disabled = true;
     jumpList.replaceChildren();
     dictionaryJumps.hidden = true;
   }
@@ -252,13 +297,18 @@
 
   function renderPages(title, results, query) {
     resetDefinitions();
+    currentPage = { title, results, query };
     const heading = document.createElement("h1");
     heading.className = "headword";
     heading.textContent = title;
     definitions.appendChild(heading);
 
     dictionaryJumps.hidden = false;
-    for (const result of results) {
+    expandButton.disabled = collapseButton.disabled = false;
+    const resultsByDictionary = new Map(results.map(result => [result.dict_id, result]));
+    for (const dictionary of library.dictionaries) {
+      const result = resultsByDictionary.get(dictionary.id);
+      if (!result) continue;
       const section = document.createElement("section");
       section.className = "dict-result";
 
@@ -267,33 +317,57 @@
       header.className = "dict-title";
       header.textContent = result.title;
       header.title = "Collapse or expand";
-      const setExpanded = expanded => {
-        section.classList.toggle("collapsed", !expanded);
-        header.setAttribute("aria-expanded", String(expanded));
-      };
-      setExpanded(true);
-      header.addEventListener("click", () => setExpanded(section.classList.contains("collapsed")));
 
       const frame = document.createElement("iframe");
       frame.className = "dict-frame";
       frame.title = result.title;
       frame.setAttribute("sandbox", "allow-scripts");
-      frame.src = `${dictionaryBase(result.dict_id)}?${query}`;
-
       section.append(header, frame);
       definitions.appendChild(section);
       entryFrames.set(frame.contentWindow, { frame, dictId: result.dict_id });
+      const page = { section, header, frame, url: `${dictionaryBase(result.dict_id)}?${query}` };
+      setExpanded(page, expandAll || !pageSections.length);
+      pageSections.push(page);
+      header.addEventListener("click", () => {
+        if (section.classList.contains("collapsed")) {
+          openSection(page);
+          header.scrollIntoView({ block: "nearest" });
+        } else {
+          setExpanded(page, false);
+        }
+      });
 
       const jump = document.createElement("button");
       jump.type = "button";
       jump.textContent = result.title;
       jump.addEventListener("click", () => {
-        setExpanded(true);
+        openSection(page);
         header.focus({ preventScroll: true });
         section.scrollIntoView({ block: "start" });
       });
       jumpList.appendChild(jump);
     }
+  }
+
+  function setExpanded({ section, header, frame, url }, expanded) {
+    section.classList.toggle("collapsed", !expanded);
+    header.setAttribute("aria-expanded", String(expanded));
+    if (expanded && !frame.hasAttribute("src")) frame.src = url;
+  }
+
+  function openSection(page) {
+    if (!expandAll) {
+      for (const other of pageSections) {
+        if (other !== page) setExpanded(other, false);
+      }
+    }
+    setExpanded(page, true);
+  }
+
+  function setAllExpanded(expanded) {
+    expandAll = expanded;
+    expandButton.setAttribute("aria-pressed", String(expanded));
+    for (const page of pageSections) setExpanded(page, expanded);
   }
 
   function dictionaryBase(dictId) {
@@ -469,6 +543,43 @@
   forwardButton.addEventListener("click", () => goHistory(1));
   chooseButton.addEventListener("click", chooseFolder);
   aboutButton.addEventListener("click", showAbout);
+  orderButton.addEventListener("click", () => {
+    orderList.replaceChildren(...library.dictionaries.map(dictionary =>
+      new Option(dictionary.title, dictionary.file)));
+    orderList.selectedIndex = 0;
+    updateOrderButtons();
+    orderDialog.returnValue = "";
+    orderDialog.showModal();
+  });
+  orderList.addEventListener("change", updateOrderButtons);
+  moveUpButton.addEventListener("click", () => moveDictionary(-1));
+  moveDownButton.addEventListener("click", () => moveDictionary(1));
+  document.getElementById("dictionary-order-sort").addEventListener("click", () => {
+    const selected = orderList.value;
+    const options = [...orderList.options].sort((a, b) =>
+      a.text.localeCompare(b.text, undefined, { numeric: true, sensitivity: "base" }));
+    orderList.replaceChildren(...options);
+    orderList.value = selected;
+    updateOrderButtons();
+  });
+  orderDialog.addEventListener("close", () => {
+    if (orderDialog.returnValue !== "save") return;
+    const files = Array.from(orderList.options, option => option.value);
+    applyDictionaryOrder(files);
+    try {
+      localStorage.setItem(dictionaryOrderKey(), JSON.stringify(files));
+    } catch {
+      setStatus("The dictionary order could only be saved for this session.");
+    }
+    if (currentPage) {
+      const { title, results, query } = currentPage;
+      renderPages(title, results, query);
+    } else {
+      showWelcome();
+    }
+  });
+  expandButton.addEventListener("click", () => setAllExpanded(true));
+  collapseButton.addEventListener("click", () => setAllExpanded(false));
   reloadButton.addEventListener("click", () => currentFolder && openFolder(currentFolder));
 
   // ---------------------------------------------------------------- startup

@@ -19,6 +19,32 @@
   (() => {
     const send = (type, value) => parent.postMessage({ type, value }, "*");
 
+    // Entry scripts can click a contents link while the document is still parsing.
+    document.addEventListener("click", event => {
+      const link = event.target.closest?.("a[href]");
+      if (!link || event.defaultPrevented) return;
+      const href = link.getAttribute("href").trim();
+      const lower = href.toLowerCase();
+      // Allow legacy dictionaries to use javascript: links for UI controls.
+      if (lower.startsWith("javascript:")) return;
+      event.preventDefault();
+
+      if (lower.startsWith("sound://")) {
+        send("sound", href.slice(8));
+      } else if (lower.startsWith("entry://") || lower.startsWith("bword://")) {
+        const word = href.slice(8);
+        if (word.startsWith("#")) {
+          openAnchor(word.slice(1));
+        } else {
+          send("lookup", word.split("#")[0]);
+        }
+      } else if (href.startsWith("#")) {
+        openAnchor(href.slice(1));
+      }
+    });
+
+    window.addEventListener("hashchange", () => scrollToEntryAnchor(location.hash.slice(1)));
+
     window.addEventListener("DOMContentLoaded", () => {
       const resize = () => {
         const body = document.body;
@@ -37,29 +63,6 @@
         send("selection-menu", { text, x: event.clientX, y: event.clientY });
       }, true);
 
-      document.addEventListener("click", event => {
-        const link = event.target.closest?.("a[href]");
-        if (!link || event.defaultPrevented) return;
-        const href = link.getAttribute("href").trim();
-        const lower = href.toLowerCase();
-        // Allow legacy dictionaries to use javascript: links for UI controls.
-        if (lower.startsWith("javascript:")) return;
-        event.preventDefault();
-
-        if (lower.startsWith("sound://")) {
-          send("sound", href.slice(8));
-        } else if (lower.startsWith("entry://") || lower.startsWith("bword://")) {
-          const word = href.slice(8);
-          if (word.startsWith("#")) {
-            scrollToEntryAnchor(word.slice(1));
-          } else {
-            send("lookup", word.split("#")[0]);
-          }
-        } else if (href.startsWith("#")) {
-          scrollToEntryAnchor(href.slice(1));
-        }
-      });
-
       for (const element of document.querySelectorAll("audio[src], video[src], source[src]")) {
         const url = new URL(element.src, document.baseURI);
         if (url.protocol !== "mdict:" && url.hostname !== "mdict.localhost") continue;
@@ -76,6 +79,18 @@
           .catch(() => {});
       }
     });
+
+    function openAnchor(name) {
+      if (!name) return;
+      const url = new URL(location.href);
+      url.hash = name;
+      // Preserve the entry query and apply CSS :target rules inside the frame.
+      if (url.hash !== location.hash) {
+        location.hash = url.hash;
+      } else {
+        scrollToEntryAnchor(name);
+      }
+    }
 
     function scrollToEntryAnchor(name) {
       try {
