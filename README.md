@@ -2,7 +2,7 @@
 
 MDict Rust is a desktop dictionary for MDict files, built with Rust and Tauri v2.
 
-![MDict Rust on Windows with a library of MDict dictionaries loaded](docs/mdict-rust-screenshot.png)
+![MDict Rust interface with the folder path, dictionary names, and entry contents hidden](docs/mdict-rust-screenshot.png)
 
 ## Using the dictionary
 

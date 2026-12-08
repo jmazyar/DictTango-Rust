@@ -159,7 +159,11 @@ impl Dictionary {
     fn resource(&self, relative: &str) -> Option<Vec<u8>> {
         let relative = relative.replace('\\', "/");
         let relative = relative.trim_start_matches('/');
-        if let Some(bytes) = self.local_resource(relative).and_then(|path| std::fs::read(path).ok()) {
+        if let Some(bytes) = self
+            .local_resource(relative)
+            .or_else(|| self.versioned_stylesheet(relative))
+            .and_then(|path| std::fs::read(path).ok())
+        {
             return Some(bytes);
         }
 
@@ -174,6 +178,26 @@ impl Dictionary {
         }
         let path = self.dir.join(path);
         path.is_file().then_some(path)
+    }
+
+    fn versioned_stylesheet(&self, relative: &str) -> Option<PathBuf> {
+        let requested = Path::new(relative);
+        if relative.contains('/') || !requested.extension()?.eq_ignore_ascii_case("css") {
+            return None;
+        }
+        let requested_stem = requested.file_stem()?.to_str()?.to_lowercase();
+        let dictionary_stem = self.path.file_stem()?.to_str()?.to_lowercase();
+        // For example, an entry can link to oald10.css while its dictionary
+        // ships the stylesheet as OALD10.2020.css.
+        if dictionary_stem != requested_stem
+            && !dictionary_stem
+                .strip_prefix(&requested_stem)
+                .is_some_and(|suffix| suffix.starts_with('.'))
+        {
+            return None;
+        }
+        let stylesheet = self.path.with_extension("css");
+        stylesheet.is_file().then_some(stylesheet)
     }
 
     fn icon(&self) -> Option<String> {
@@ -425,14 +449,14 @@ mod tests {
             ("Banana", b"<p>Yellow</p>"),
             ("cherry", b"<p>Red</p>"),
         ];
-        std::fs::write(sub.join("fruits.mdx"), build(&entries, &mdx)).unwrap();
+        std::fs::write(sub.join("Fruits.2020.mdx"), build(&entries, &mdx)).unwrap();
         let mdd = Options { v2: true, utf16: true, encrypt_index: false, compression: 2, title: "" };
         let resources: [(&str, &[u8]); 3] = [
             ("\\img\\a.png", b"PNG"),
             ("\\x.css", b"MDD-CSS"),
             ("\\icon.png", b"MDD-ICON"),
         ];
-        std::fs::write(sub.join("fruits.mdd"), build(&resources, &mdd)).unwrap();
+        std::fs::write(sub.join("Fruits.2020.mdd"), build(&resources, &mdd)).unwrap();
         std::fs::write(sub.join("x.css"), b"FILE-CSS").unwrap();
 
         let library = Library::load(&dir).unwrap();
@@ -443,8 +467,8 @@ mod tests {
         assert_eq!(info.dictionaries[0].resource_files, 1);
         assert_eq!(info.dictionaries[0].icon.as_deref(), Some("icon.png"));
         assert_eq!(library.resource(0, "icon.png").as_deref(), Some(&b"MDD-ICON"[..]));
-        std::fs::write(sub.join("fruits.ICO"), b"SIDECAR-ICON").unwrap();
-        assert_eq!(library.info().dictionaries[0].icon.as_deref(), Some("fruits.ICO"));
+        std::fs::write(sub.join("Fruits.2020.ICO"), b"SIDECAR-ICON").unwrap();
+        assert_eq!(library.info().dictionaries[0].icon.as_deref(), Some("Fruits.2020.ICO"));
 
         let found = library.lookup("APPLE");
         assert_eq!(found.len(), 1);
@@ -479,6 +503,12 @@ mod tests {
         assert_eq!(library.resource(0, "/IMG/A.PNG").as_deref(), Some(&b"PNG"[..]));
         // Files next to the .mdx take precedence over the .mdd.
         assert_eq!(library.resource(0, "x.css").as_deref(), Some(&b"FILE-CSS"[..]));
+        std::fs::write(sub.join("Fruits.2020.css"), b".fruit { color: red; }").unwrap();
+        let stylesheet = crate::serve_resource(Some(&library), "/0/fruits.css", None);
+        assert_eq!(stylesheet.status(), 200);
+        assert_eq!(stylesheet.headers()["Content-Type"], "text/css; charset=utf-8");
+        assert_eq!(stylesheet.body(), b".fruit { color: red; }");
+        assert!(library.resource(0, "unrelated.css").is_none());
         assert!(library.resource(0, "../fruits.mdx").is_none());
 
         std::fs::remove_dir_all(dir).unwrap();
